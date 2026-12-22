@@ -1,0 +1,48 @@
+Compiling 3 files with Solc 0.8.27
+Solc 0.8.27 finished in 25.02s
+Compiler run successful!
+
+Ran 14 tests for test/CreditVault.t.sol:CreditVaultTest
+[PASS] test_accessControlAndOracleStalenessGuards() (gas: 7945)
+[PASS] test_backofficeTokenViewDelegationAndRevocation() (gas: 298514)
+[PASS] test_defaultRiskProfileEnablesOneWalletJudgeSandboxWithCuratorOnlyAcl() (gas: 6336411)
+[PASS] test_fullCreditLifecycleWithInterestAndYield() (gas: 6435103)
+[PASS] test_hcuAndDepthBudgetAcrossAllCoreOperations() (gas: 14905068)
+Logs:
+  [HCU] setBorrowerRiskProfile tx: 830000
+  [HCU] setBorrowerRiskProfile depth: 368000
+  [HCU] depositLP tx: 748064
+  [HCU] depositLP depth: 369000
+  [HCU] supplyCollateral tx: 886064
+  [HCU] supplyCollateral depth: 519000
+  [HCU] borrow(fresh) tx: 3815032
+  [HCU] borrow(fresh) depth: 2299000
+  [HCU] proveSolvencyThreshold tx: 2193000
+  [HCU] proveSolvencyThreshold depth: 1828000
+  [HCU] proveMinPosition tx: 116000
+  [HCU] proveMinPosition depth: 116000
+  [HCU] borrow(with_interest) tx: 5369032
+  [HCU] borrow(with_interest) depth: 2542000
+  [HCU] withdrawCollateral(with_interest) tx: 5157032
+  [HCU] withdrawCollateral(with_interest) depth: 2710000
+  [HCU] repay(with_interest) tx: 2902032
+  [HCU] repay(with_interest) depth: 2199000
+  [HCU] liquidate(healthy_with_interest) tx: 7578096
+  [HCU] liquidate(healthy_with_interest) depth: 4058000
+  [HCU] liquidate(shocked_with_interest) tx: 7578064
+  [HCU] liquidate(shocked_with_interest) depth: 4058000
+  [HCU] withdrawLP(with_yield) tx: 3061032
+  [HCU] withdrawLP(with_yield) depth: 2209000
+
+[PASS] test_healthyLiquidationHuntSilentlyZeroesThenShockTriggersRealLiquidation() (gas: 7998518)
+[PASS] test_kmsBreachCheckAndReplayProtection() (gas: 4556058)
+[PASS] test_overBorrowSilentlyZeroAndCuratorCeilingHiddenFromBorrower() (gas: 5070541)
+[PASS] test_overLtvBorrowSilentlyZero() (gas: 5232022)
+[PASS] test_severeBadDebtShockClampsSeizureWithoutUnderflow() (gas: 6397784)
+[PASS] test_solvencyAndPositionPassportsWithStrictIsolation() (gas: 5385203)
+[PASS] test_unfundedKeeperSeizesZeroCollateral() (gas: 5887548)
+[PASS] test_withdrawCollateralRespectsLtvSilently() (gas: 6126021)
+[PASS] test_zeroBalanceDepositAndSupplyCannotInflateVaultBooks() (gas: 1501401)
+Suite result: ok. 14 passed; 0 failed; 0 skipped; finished in 834.78ms (3.05s CPU time)
+
+Ran 1 test suite in 839.79ms (834.78ms CPU time): 14 tests passed, 0 failed, 0 skipped (14 total tests)

@@ -1,0 +1,17 @@
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# Local reference cache & tooling
+.refs/
+.tools/
+
+# Build & dependency artifacts
+node_modules/
+out/
+cache/
+broadcast/
+.next/
+dist/
+coverage/

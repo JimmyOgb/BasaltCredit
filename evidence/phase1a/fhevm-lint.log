@@ -1,0 +1,15 @@
+fhevm-lint v1.0.0
+
+contracts\src\CreditVault.sol
+  ✓ no fhEVM anti-patterns detected
+contracts\src\cWBNBMock.sol
+  ✓ no fhEVM anti-patterns detected
+[fhevm-lint] rule R-009 crashed on contracts\src\interfaces\IAggregatorV3.sol: Cannot read properties of undefined (reading 'match')
+contracts\src\interfaces\IAggregatorV3.sol
+  ✓ no fhEVM anti-patterns detected
+contracts\src\PriceOracleRouter.sol
+  ✓ no fhEVM anti-patterns detected
+contracts\src\WBNBMock.sol
+  ✓ no fhEVM anti-patterns detected
+
+Scanned 5 file(s): 0 error(s), 0 warning(s), 0 note(s).

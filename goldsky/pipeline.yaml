@@ -1,0 +1,53 @@
+# BasaltCredit — Goldsky Turbo Pipeline for Institutional Back-Office Reconciliation
+# Docs: https://docs.goldsky.com/turbo-pipelines/sources/zama-decrypted-transfers
+#
+# Prerequisites:
+#   1. Create a dedicated zero-fund delegate key (holds NO funds, only signs EIP-712 decryption permits).
+#   2. Store it in Goldsky Turbo Secrets:
+#        goldsky secret create --name BASALT_DELEGATE_PRIVATE_KEY \
+#          --value '{"type":"turbo","value":"0x<ZERO_FUND_DELEGATE_PRIVATE_KEY>"}'
+#   3. Authorize that delegate address on BSC Testnet ACL (0x9Adac873Ae2f737AF011f0778305Cff0B220ac36)
+#      for each confidential token contract:
+#        IACL.delegateForUserDecryption(delegateAddress, cUSDCMock, expiryTimestamp)
+#        IACL.delegateForUserDecryption(delegateAddress, cWBNBMock, expiryTimestamp)
+#   4. Note: BSC Testnet (chain_id: 97) does NOT require a Zama relayer API key.
+#      On Mainnet (Q1 2027), add `relayer_api_key: ZAMA_RELAYER_API_KEY` under `secrets`.
+
+name: basaltcredit-backoffice-reconciliation
+resource_size: s
+
+sources:
+  confidential_transfers:
+    type: dataset
+    dataset_name: zama.decrypted_transfers
+    version: 1.0.0
+    chain_id: 97
+    start_at: latest
+    # Official Chain 97 cUSDCMock (update with deployed cWBNBMock address after Phase 2 deploy)
+    tokens: "0xbD875FBC6048461f703691793049Da082CeF9e78"
+    secrets:
+      delegate_private_key: BASALT_DELEGATE_PRIVATE_KEY
+
+transforms:
+  basalt_ledger_entries:
+    type: sql
+    primary_key: id
+    sql: |
+      SELECT
+        id,
+        block_number,
+        block_timestamp,
+        transaction_hash,
+        contract_address AS token_address,
+        from_address,
+        to_address,
+        amount_handle,
+        zama_decrypted_amount AS clear_amount_micro,
+        zama_decryption_status AS decryption_status,
+        zama_decryption_error AS decryption_error
+      FROM confidential_transfers
+
+sinks:
+  backoffice_stream:
+    type: print
+    from: basalt_ledger_entries
