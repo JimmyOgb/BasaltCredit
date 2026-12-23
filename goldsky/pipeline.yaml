@@ -23,8 +23,8 @@ sources:
     version: 1.0.0
     chain_id: 97
     start_at: latest
-    # Official Chain 97 cUSDCMock (update with deployed cWBNBMock address after Phase 2 deploy)
-    tokens: "0xbD875FBC6048461f703691793049Da082CeF9e78"
+    # Official Chain 97 cUSDCMock + deployed BasaltCredit cWBNBMock
+    tokens: "0xbD875FBC6048461f703691793049Da082CeF9e78,0xa27e390CC82793911D805D4cB3E0c50F2117C77A"
     secrets:
       delegate_private_key: BASALT_DELEGATE_PRIVATE_KEY
 
