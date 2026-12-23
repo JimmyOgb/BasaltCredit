@@ -2,13 +2,28 @@
 
 **Institutional credit without public liquidation cliffs.**
 
+[![CI](https://github.com/JimmyOgb/BasaltCredit/actions/workflows/ci.yml/badge.svg)](https://github.com/JimmyOgb/BasaltCredit/actions/workflows/ci.yml)
+![Network](https://img.shields.io/badge/Network-BSC%20Testnet%20(Chain%2097)-F0B90B?style=flat)
+![Sourcify](https://img.shields.io/badge/Sourcify%20v2-4%2F4%20exact__match-15803D?style=flat)
+![Foundry](https://img.shields.io/badge/Foundry%20%26%20Fuzz-22%2F22%20Passing-111110?style=flat)
+
+> [!TIP]
+> ### Judge Quick Links (3-Second Evaluation)
+> - **Live App (1-Wallet Sandbox):** [https://basalt-ten.vercel.app](https://basalt-ten.vercel.app) · [`/app` Sandbox](https://basalt-ten.vercel.app/app)
+> - **Wallet-Free Proof Explorer (`/proof`):** [https://basalt-ten.vercel.app/proof](https://basalt-ten.vercel.app/proof)
+> - **Narrated Demo Video (2:26, 1080p60):** [https://youtu.be/OwUO3pV0-z0](https://youtu.be/OwUO3pV0-z0)
+> - **X Launch Thread:** [https://x.com/JimmyOgb12/status/2135644240956834191](https://x.com/JimmyOgb12/status/2135644240956834191)
+> - **GitHub Repository:** [https://github.com/JimmyOgb/BasaltCredit](https://github.com/JimmyOgb/BasaltCredit)
+
 Confidential private credit and anti-liquidation-hunting yield vault (**v2**, P0 audit-remediated) deployed live on **BNB Smart Chain Testnet (`Chain ID: 97`)**, powered by **Zama FHEVM** (`@fhevm/solidity@0.14.9` / `ZamaBscConfig`), dual real **ERC-7984** confidential token custody (`cUSDCMock` + `cWBNBMock`), live **Chainlink BNB/USD** pricing, and a deployment-ready **Goldsky `zama.decrypted_transfers`** back-office pack.
 
 | Metric / Link | Verified Value (v2) |
 | :--- | :--- |
-| **Live Production App** | [https://basalt-ten.vercel.app](https://basalt-ten.vercel.app) ([`/` Overview](https://basalt-ten.vercel.app) · [`/app` 1-Wallet Sandbox](https://basalt-ten.vercel.app/app) · [`/proof` Wallet-Free Explorer](https://basalt-ten.vercel.app/proof)) |
-| **Demo Video (3 min)** | `[TO VERIFY: 3-minute narrated demo video URL — recording slot reserved]` |
-| **X Launch Thread** | `[TO VERIFY: X thread URL (@zama @BNBCHAIN #ZamaDeveloperProgram) — publishing slot reserved]` |
+| **Live App (1-Wallet Sandbox)** | **[https://basalt-ten.vercel.app](https://basalt-ten.vercel.app)** ([`/` Overview](https://basalt-ten.vercel.app) · [`/app` 1-Wallet Sandbox](https://basalt-ten.vercel.app/app)) |
+| **Wallet-Free Proof Explorer (`/proof`)** | **[https://basalt-ten.vercel.app/proof](https://basalt-ten.vercel.app/proof)** *(zero wallet required — live Chain 97 receipts & 6/6 `ACL Denied` probes)* |
+| **Narrated Demo Video (2:26, 1080p60)** | **[https://youtu.be/OwUO3pV0-z0](https://youtu.be/OwUO3pV0-z0)** |
+| **X Launch Thread** | **[https://x.com/JimmyOgb12/status/2135644240956834191](https://x.com/JimmyOgb12/status/2135644240956834191)** |
+| **GitHub Repository** | **[https://github.com/JimmyOgb/BasaltCredit](https://github.com/JimmyOgb/BasaltCredit)** |
 | **Target Network & Track** | BNB Smart Chain Testnet (`Chain ID: 97`) · BNB Privacy Hackathon — Zama Track (Mainnet Season 6) |
 | **Core Vault Contract (v2)** | [`0x14FCc69FD5d591D198311197221a1B2BeF3593FE`](https://testnet.bscscan.com/address/0x14FCc69FD5d591D198311197221a1B2BeF3593FE) · [Sourcify v2 `exact_match`](https://repo.sourcify.dev/97/0x14FCc69FD5d591D198311197221a1B2BeF3593FE) |
 | **Verification Receipts** | Plain `forge test` (`isolate = true`): **`22/22` passing** (`19` unit/adversarial + `3` bounded fuzz × `64` runs) · `fhevm-lint`: **`0` errors** · **`36`** live seeded txs + **`6`** live browser E2E txs · **`6/6`** live KMS `ACL Denied` proofs · [GitHub Actions CI](.github/workflows/ci.yml) |
