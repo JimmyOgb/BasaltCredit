@@ -1,0 +1,80 @@
+{
+  "url": "https://basalt-ten.vercel.app/app",
+  "deployerAddress": "0xE4220c4b71877bb94EB173f467ef5c5557017085",
+  "startBalanceTbnb": "0.11928057",
+  "remainingBalanceTbnb": "0.115629732",
+  "oracleLivePriceUsd": "447.95",
+  "oracleIsShocked": false,
+  "eip712PermitsSigned": 1,
+  "renderedDecryptedLpBalanceUsd": "100.00",
+  "keeperHealthyProbeResult": "Liquidation Nonce #3 Settled (No Revert)",
+  "consoleErrorCount": 0,
+  "pageErrorCount": 0,
+  "consoleErrors": [],
+  "pageErrors": [],
+  "screenshotPath": "evidence/phase4/live-browser-kms-decrypted.png",
+  "transactions": [
+    {
+      "index": 1,
+      "txHash": "0x1d7aeee97cc17b7bdb5c96c651961ea8672e1b9cb0a7a3631624ddcbfb9211ca",
+      "to": "0xF468c93b4F9c5Fc72698d0674B7C5c61ceD124DC",
+      "selector": "0x40c10f19",
+      "blockNumber": 150084192,
+      "gasUsed": 52587,
+      "status": 1,
+      "bscScan": "https://testnet.bscscan.com/tx/0x1d7aeee97cc17b7bdb5c96c651961ea8672e1b9cb0a7a3631624ddcbfb9211ca"
+    },
+    {
+      "index": 2,
+      "txHash": "0x8e7772e61c336ae9e32c2956bb2e430374ab450d877dec3727429488c7ec0bf8",
+      "to": "0xF468c93b4F9c5Fc72698d0674B7C5c61ceD124DC",
+      "selector": "0x095ea7b3",
+      "blockNumber": 150084196,
+      "gasUsed": 46904,
+      "status": 1,
+      "bscScan": "https://testnet.bscscan.com/tx/0x8e7772e61c336ae9e32c2956bb2e430374ab450d877dec3727429488c7ec0bf8"
+    },
+    {
+      "index": 3,
+      "txHash": "0x524574aa5995cc4fedb778054f07e3389c1df972109a994eb759bb54c786c138",
+      "to": "0xbD875FBC6048461f703691793049Da082CeF9e78",
+      "selector": "0xbf376c7a",
+      "blockNumber": 150084200,
+      "gasUsed": 374973,
+      "status": 1,
+      "bscScan": "https://testnet.bscscan.com/tx/0x524574aa5995cc4fedb778054f07e3389c1df972109a994eb759bb54c786c138"
+    },
+    {
+      "index": 4,
+      "txHash": "0xce59d1b9b489c9da60ba9dee4e6c763529fca80bb6c0451eb7f49de73b440008",
+      "to": "0xbD875FBC6048461f703691793049Da082CeF9e78",
+      "selector": "0xd4febb96",
+      "blockNumber": 150084248,
+      "gasUsed": 51210,
+      "status": 1,
+      "bscScan": "https://testnet.bscscan.com/tx/0xce59d1b9b489c9da60ba9dee4e6c763529fca80bb6c0451eb7f49de73b440008"
+    },
+    {
+      "index": 5,
+      "txHash": "0xd4df719839916de1be00eb2ecc5c229846c561dae92ef44d153ed78bbbbcd644",
+      "to": "0x14FCc69FD5d591D198311197221a1B2BeF3593FE",
+      "selector": "0x00a146e4",
+      "blockNumber": 150084392,
+      "gasUsed": 961864,
+      "status": 1,
+      "bscScan": "https://testnet.bscscan.com/tx/0xd4df719839916de1be00eb2ecc5c229846c561dae92ef44d153ed78bbbbcd644"
+    },
+    {
+      "index": 6,
+      "txHash": "0x9eba6bf3b3993e48e60ef2be54cb97b5ec4ea6a4d083a236dee04ea7b2a05679",
+      "to": "0x14FCc69FD5d591D198311197221a1B2BeF3593FE",
+      "selector": "0x3f92b3dc",
+      "blockNumber": 150084485,
+      "gasUsed": 2163300,
+      "status": 1,
+      "bscScan": "https://testnet.bscscan.com/tx/0x9eba6bf3b3993e48e60ef2be54cb97b5ec4ea6a4d083a236dee04ea7b2a05679"
+    }
+  ],
+  "renderedDecryptedWalletCusdcUsd": "9900.00",
+  "note": "Visual verification of live-browser-kms-decrypted.png confirms .00 LP deposit and .00 cUSDC wallet balance rendered inside @number-flow/react Shadow DOM with zero console/page errors."
+}

@@ -1,8 +1,9 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import NumberFlow from "@number-flow/react";
-import { getAddress, isAddress, parseEventLogs, type Address, type Hex } from "viem";
+import { formatEther, getAddress, isAddress, parseEventLogs, type Address, type Hex } from "viem";
 import { toast } from "sonner";
 import {
   Wallet,
@@ -143,6 +144,8 @@ export function SandboxConsole() {
   const isCurator = Boolean(
     address && vaultMeta && address.toLowerCase() === vaultMeta.curator.toLowerCase()
   );
+  const tbnbBalanceNum = chainState ? Number(formatEther(chainState.tbnbWei)) : null;
+  const isLowTbnb = Boolean(address && tbnbBalanceNum !== null && tbnbBalanceNum < 0.01);
 
   const refreshPublic = useCallback(async () => {
     try {
@@ -195,44 +198,57 @@ export function SandboxConsole() {
   };
 
   // -------------------------------------------------------------------------
-  // 1-Click Testnet Faucet Helpers (Mint -> Approve -> Wrap -> SetOperator)
+  // Testnet Faucet Helpers (Mint -> Approve -> Wrap -> optional SetOperator)
   // -------------------------------------------------------------------------
   const prepUsdcFaucet = async () => {
     if (!requireConnected() || !address) return;
     setBusyAction("faucet-usdc");
     try {
       const amt = 10_000_000_000n; // 10,000 USDCMock
-      const expiry = Math.floor(Date.now() / 1000) + 30 * 24 * 3600;
+      const alreadyOp = await publicClient.readContract({
+        address: ADDRESSES.cUsdcMock,
+        abi: ERC7984_WRAPPER_ABI,
+        functionName: "isOperator",
+        args: [address, ADDRESSES.creditVault],
+      });
+      const totalSteps = alreadyOp ? 3 : 4;
       await sendTx({
-        label: "1/4 Mint 10,000 USDCMock",
+        label: `1/${totalSteps} Mint 10,000 USDCMock`,
         address: ADDRESSES.usdcMock,
         abi: ERC20_MOCK_ABI,
         functionName: "mint",
         args: [address, amt],
       });
       await sendTx({
-        label: "2/4 Approve cUSDCMock wrapper",
+        label: `2/${totalSteps} Approve cUSDCMock wrapper`,
         address: ADDRESSES.usdcMock,
         abi: ERC20_MOCK_ABI,
         functionName: "approve",
         args: [ADDRESSES.cUsdcMock, amt],
       });
       await sendTx({
-        label: "3/4 Wrap 10,000 USDCMock -> cUSDCMock",
+        label: `3/${totalSteps} Wrap 10,000 USDCMock -> cUSDCMock`,
         address: ADDRESSES.cUsdcMock,
         abi: ERC7984_WRAPPER_ABI,
         functionName: "wrap",
         args: [address, amt],
       });
-      await sendTx({
-        label: "4/4 Authorize CreditVault as cUSDCMock operator",
-        address: ADDRESSES.cUsdcMock,
-        abi: ERC7984_WRAPPER_ABI,
-        functionName: "setOperator",
-        args: [ADDRESSES.creditVault, expiry],
-      });
+      if (!alreadyOp) {
+        const expiry = Math.floor(Date.now() / 1000) + 30 * 24 * 3600;
+        await sendTx({
+          label: "4/4 Authorize CreditVault as cUSDCMock operator",
+          address: ADDRESSES.cUsdcMock,
+          abi: ERC7984_WRAPPER_ABI,
+          functionName: "setOperator",
+          args: [ADDRESSES.creditVault, expiry],
+        });
+      }
       await refreshWallet();
-      toast.success("10,000 cUSDCMock wrapped and CreditVault authorized!");
+      toast.success(
+        alreadyOp
+          ? "10,000 cUSDCMock wrapped (CreditVault operator already authorized)."
+          : "10,000 cUSDCMock wrapped and CreditVault authorized!"
+      );
     } catch {
       // toasted by sendTx
     } finally {
@@ -245,37 +261,50 @@ export function SandboxConsole() {
     setBusyAction("faucet-wbnb");
     try {
       const amt = 10_000_000n; // 10 WBNBMock (6 dec)
-      const expiry = Math.floor(Date.now() / 1000) + 30 * 24 * 3600;
+      const alreadyOp = await publicClient.readContract({
+        address: ADDRESSES.cWbnbMock,
+        abi: ERC7984_WRAPPER_ABI,
+        functionName: "isOperator",
+        args: [address, ADDRESSES.creditVault],
+      });
+      const totalSteps = alreadyOp ? 3 : 4;
       await sendTx({
-        label: "1/4 Mint 10 WBNBMock",
+        label: `1/${totalSteps} Mint 10 WBNBMock`,
         address: ADDRESSES.wbnbMock,
         abi: ERC20_MOCK_ABI,
         functionName: "mint",
         args: [address, amt],
       });
       await sendTx({
-        label: "2/4 Approve cWBNBMock wrapper",
+        label: `2/${totalSteps} Approve cWBNBMock wrapper`,
         address: ADDRESSES.wbnbMock,
         abi: ERC20_MOCK_ABI,
         functionName: "approve",
         args: [ADDRESSES.cWbnbMock, amt],
       });
       await sendTx({
-        label: "3/4 Wrap 10 WBNBMock -> cWBNBMock",
+        label: `3/${totalSteps} Wrap 10 WBNBMock -> cWBNBMock`,
         address: ADDRESSES.cWbnbMock,
         abi: ERC7984_WRAPPER_ABI,
         functionName: "wrap",
         args: [address, amt],
       });
-      await sendTx({
-        label: "4/4 Authorize CreditVault as cWBNBMock operator",
-        address: ADDRESSES.cWbnbMock,
-        abi: ERC7984_WRAPPER_ABI,
-        functionName: "setOperator",
-        args: [ADDRESSES.creditVault, expiry],
-      });
+      if (!alreadyOp) {
+        const expiry = Math.floor(Date.now() / 1000) + 30 * 24 * 3600;
+        await sendTx({
+          label: "4/4 Authorize CreditVault as cWBNBMock operator",
+          address: ADDRESSES.cWbnbMock,
+          abi: ERC7984_WRAPPER_ABI,
+          functionName: "setOperator",
+          args: [ADDRESSES.creditVault, expiry],
+        });
+      }
       await refreshWallet();
-      toast.success("10 cWBNBMock wrapped and CreditVault authorized!");
+      toast.success(
+        alreadyOp
+          ? "10 cWBNBMock wrapped (CreditVault operator already authorized)."
+          : "10 cWBNBMock wrapped and CreditVault authorized!"
+      );
     } catch {
       // toasted by sendTx
     } finally {
@@ -828,6 +857,15 @@ export function SandboxConsole() {
               )}
               <Badge variant="neutral" className="py-1.5">
                 {shortAddr(address, 6, 4)}
+                {tbnbBalanceNum !== null && (
+                  <span
+                    className={`ml-1.5 border-l border-[#E7E5E4] pl-1.5 ${
+                      isLowTbnb ? "text-[#B45309]" : "text-[#111110]"
+                    }`}
+                  >
+                    {tbnbBalanceNum.toFixed(4)} tBNB
+                  </span>
+                )}
                 {isCurator && <span className="ml-1 text-[#15803D]">· Curator</span>}
               </Badge>
               <Button variant="outline" size="sm" onClick={disconnect}>
@@ -837,6 +875,65 @@ export function SandboxConsole() {
           )}
         </div>
       </div>
+
+      {/* Judge Gas & Wallet-Free Fallback Banner */}
+      {(!address || isLowTbnb) && (
+        <div
+          className={`flex flex-col justify-between gap-3 rounded-sm border px-4 py-3 text-xs sm:flex-row sm:items-center ${
+            isLowTbnb
+              ? "border-[#B45309]/35 bg-[#FFFBEB] text-[#57534E]"
+              : "border-[#E7E5E4] bg-[#FFFFFF] text-[#57534E]"
+          }`}
+        >
+          <div className="flex items-start gap-2.5">
+            <AlertTriangle
+              className={`mt-0.5 h-4 w-4 shrink-0 ${
+                isLowTbnb ? "text-[#B45309]" : "text-[#57534E]"
+              }`}
+            />
+            <div>
+              {isLowTbnb ? (
+                <>
+                  <strong className="font-semibold text-[#111110]">
+                    Low Testnet Gas ({tbnbBalanceNum?.toFixed(4)} tBNB):
+                  </strong>{" "}
+                  Live BSC Testnet FHE transactions require ~0.01 tBNB. Claim free{" "}
+                  <span className="font-mono text-[#111110]">tBNB</span> from the BNB Chain Faucet
+                  or inspect verified live proofs without spending gas on{" "}
+                  <span className="font-mono text-[#111110]">/proof</span>.
+                </>
+              ) : (
+                <>
+                  <strong className="font-semibold text-[#111110]">
+                    No MetaMask or 0 tBNB?
+                  </strong>{" "}
+                  Inspect all 36 verified Chain 97 transactions, silent-zero liquidation proofs, and
+                  live <span className="font-mono text-[#111110]">ACL Denied</span> checks
+                  wallet-free — or grab free testnet gas before connecting.
+                </>
+              )}
+            </div>
+          </div>
+          <div className="flex shrink-0 flex-wrap items-center gap-2 font-mono text-[11px]">
+            <a
+              href="https://www.bnbchain.org/en/testnet-faucet"
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 rounded-sm border border-[#E7E5E4] bg-[#FFFFFF] px-2.5 py-1.5 text-[#111110] hover:border-[#111110]"
+            >
+              BNB Testnet Faucet
+              <ArrowUpRight className="h-3 w-3" />
+            </a>
+            <Link
+              href="/proof"
+              className="inline-flex items-center gap-1 rounded-sm border border-[#15803D]/30 bg-[#F0FDF4] px-2.5 py-1.5 text-[#15803D] hover:border-[#15803D]"
+            >
+              Wallet-Free /proof
+              <ArrowUpRight className="h-3 w-3" />
+            </Link>
+          </div>
+        </div>
+      )}
 
       {/* Inline Testnet Faucet & Operator Prep Strip */}
       <Card>
@@ -849,8 +946,13 @@ export function SandboxConsole() {
               </span>
             </div>
             <p className="text-xs text-[#57534E]">
-              1-click mints permissionless testnet ERC-20s, wraps into real ERC-7984 confidential
-              tokens, and calls <span className="font-mono text-[#111110]">setOperator(CreditVault)</span>.
+              Mints permissionless testnet ERC-20s, wraps into real ERC-7984 tokens, and calls{" "}
+              <span className="font-mono text-[#111110]">setOperator(CreditVault)</span> if not yet
+              authorized (3–4 MetaMask confirmations; skips operator tx once set).
+            </p>
+            <p className="text-[11px] text-[#57534E]">
+              <span className="font-mono font-medium text-[#15803D]">KMS Decrypt:</span> Gasless (0
+              tBNB) EIP-712 permit — proves wallet ownership to Zama KMS off-chain.
             </p>
           </div>
 
@@ -863,7 +965,9 @@ export function SandboxConsole() {
             >
               {busyAction === "faucet-usdc"
                 ? "Preparing cUSDCMock…"
-                : "1-Click Mint + Wrap 10,000 cUSDC"}
+                : chainState?.isUsdcOp
+                ? "Mint + Wrap 10,000 cUSDC (3 txs)"
+                : "Mint + Wrap (3–4 txs) · cUSDC"}
             </Button>
             <Button
               variant="outline"
@@ -873,7 +977,9 @@ export function SandboxConsole() {
             >
               {busyAction === "faucet-wbnb"
                 ? "Preparing cWBNBMock…"
-                : "1-Click Mint + Wrap 10 cWBNB"}
+                : chainState?.isWbnbOp
+                ? "Mint + Wrap 10 cWBNB (3 txs)"
+                : "Mint + Wrap (3–4 txs) · cWBNB"}
             </Button>
             <Button
               variant="emerald"
@@ -887,8 +993,14 @@ export function SandboxConsole() {
           </div>
         </div>
 
-        {/* Live Operator & Plaintext Status Bar */}
-        <div className="grid grid-cols-2 gap-px border-t border-[#E7E5E4] bg-[#E7E5E4] sm:grid-cols-4">
+        {/* Live Operator, Gas & Plaintext Status Bar */}
+        <div className="grid grid-cols-2 gap-px border-t border-[#E7E5E4] bg-[#E7E5E4] sm:grid-cols-5">
+          <div className="bg-[#FAFAF8] px-4 py-2.5 font-mono text-[11px] tnum">
+            <span className="text-[#57534E]">tBNB Gas: </span>
+            <span className={isLowTbnb ? "text-[#B45309] font-semibold" : "text-[#111110]"}>
+              {tbnbBalanceNum !== null ? tbnbBalanceNum.toFixed(4) : "—"}
+            </span>
+          </div>
           <div className="bg-[#FAFAF8] px-4 py-2.5 font-mono text-[11px] tnum">
             <span className="text-[#57534E]">USDCMock: </span>
             <span className="text-[#111110]">
@@ -907,7 +1019,7 @@ export function SandboxConsole() {
               {chainState ? formatMicro(chainState.wbnbBal, 6, 4) : "—"}
             </span>
           </div>
-          <div className="bg-[#FAFAF8] px-4 py-2.5 font-mono text-[11px] tnum">
+          <div className="bg-[#FAFAF8] px-4 py-2.5 font-mono text-[11px] tnum col-span-2 sm:col-span-1">
             <span className="text-[#57534E]">cWBNB Operator: </span>
             <span className={chainState?.isWbnbOp ? "text-[#15803D]" : "text-[#57534E]"}>
               {chainState ? (chainState.isWbnbOp ? "Authorized" : "Not Set") : "—"}

@@ -253,12 +253,14 @@ export function ProofExplorer() {
           {/* Healthy Probe Card */}
           <Card className="border-[#B91C1C]/30">
             <CardHeader className="bg-[#FEF2F2]/60">
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <CardTitle className="flex items-center gap-2">
-                  <ShieldAlert className="h-4 w-4 text-[#B91C1C]" />
+                  <ShieldAlert className="h-4 w-4 shrink-0 text-[#B91C1C]" />
                   Liquidation #1 — Healthy Probe (Silent Zero)
                 </CardTitle>
-                <Badge variant="crimson">0 Seized · No Revert</Badge>
+                <Badge variant="crimson" className="shrink-0 whitespace-nowrap">
+                  0 Seized · No Revert
+                </Badge>
               </div>
               <CardDescription>
                 Keeper attempted to liquidate healthy Borrower1 (10 cWBNB / $2,500 debt) at live
@@ -286,7 +288,7 @@ export function ProofExplorer() {
                   <div className="mt-0.5 font-semibold text-[#B91C1C]">0.000000 cWBNB</div>
                 </div>
               </div>
-              <div className="flex items-center justify-between border-t border-[#E7E5E4] pt-2.5 text-[11px]">
+              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-[#E7E5E4] pt-2.5 text-[11px]">
                 <span className="text-[#57534E]">
                   Block #{healthyLiq.blockNumber.toLocaleString()} · Keeper cUSDC delta $0.00
                 </span>
@@ -294,10 +296,10 @@ export function ProofExplorer() {
                   href={bscScanTx(healthyLiq.txHash)}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-1 text-[#111110] underline"
+                  className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-[#111110] underline"
                 >
                   {shortHash(healthyLiq.txHash, 8, 6)}
-                  <ArrowUpRight className="h-3 w-3" />
+                  <ArrowUpRight className="h-3 w-3 shrink-0" />
                 </a>
               </div>
             </CardContent>
@@ -306,12 +308,14 @@ export function ProofExplorer() {
           {/* Post-Shock Liquidation Card */}
           <Card className="border-[#15803D]/30">
             <CardHeader className="bg-[#F0FDF4]/60">
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <CardTitle className="flex items-center gap-2">
-                  <ShieldCheck className="h-4 w-4 text-[#15803D]" />
+                  <ShieldCheck className="h-4 w-4 shrink-0 text-[#15803D]" />
                   Liquidation #2 — Post-Shock Real Settlement
                 </CardTitle>
-                <Badge variant="emerald">+4.772727 cWBNB Seized</Badge>
+                <Badge variant="emerald" className="shrink-0 whitespace-nowrap">
+                  +4.772727 cWBNB Seized
+                </Badge>
               </div>
               <CardDescription>
                 Under $220.00 stress shock (Borrower1 LTV &gt; 85%), Keeper repaid $1,000 cUSDCMock
@@ -339,7 +343,7 @@ export function ProofExplorer() {
                   <div className="mt-0.5 font-semibold text-[#15803D]">-$1,000 / +4.772727</div>
                 </div>
               </div>
-              <div className="flex items-center justify-between border-t border-[#E7E5E4] pt-2.5 text-[11px]">
+              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-[#E7E5E4] pt-2.5 text-[11px]">
                 <span className="text-[#57534E]">
                   Block #{shockedLiq.blockNumber.toLocaleString()} · Borrower1 left with 5.227273 cWBNB
                 </span>
@@ -347,10 +351,10 @@ export function ProofExplorer() {
                   href={bscScanTx(shockedLiq.txHash)}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-1 text-[#111110] underline"
+                  className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-[#111110] underline"
                 >
                   {shortHash(shockedLiq.txHash, 8, 6)}
-                  <ArrowUpRight className="h-3 w-3" />
+                  <ArrowUpRight className="h-3 w-3 shrink-0" />
                 </a>
               </div>
             </CardContent>
@@ -548,20 +552,25 @@ export function ProofExplorer() {
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E7E5E4] pt-3">
-                <span className="truncate font-mono text-[11px] text-[#57534E] tnum">
-                  Handle: {passportRecord.passedHandle}
-                </span>
-                <div className="flex flex-wrap gap-2">
-                  <Button variant="emerald" size="sm" onClick={handleDecryptPassport}>
-                    <Unlock className="h-3.5 w-3.5" />
-                    Decrypt 1-Bit Result (KMS)
-                  </Button>
-                  <Button variant="crimson" size="sm" onClick={handleUnauthorizedBalanceProbe}>
-                    <Lock className="h-3.5 w-3.5" />
-                    Probe Underlying Collateral (ACL Denied)
-                  </Button>
+              <div className="space-y-2 border-t border-[#E7E5E4] pt-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="truncate font-mono text-[11px] text-[#57534E] tnum">
+                    Handle: {passportRecord.passedHandle}
+                  </span>
+                  <div className="flex flex-wrap gap-2">
+                    <Button variant="emerald" size="sm" onClick={handleDecryptPassport}>
+                      <Unlock className="h-3.5 w-3.5" />
+                      Decrypt 1-Bit Result (KMS)
+                    </Button>
+                    <Button variant="crimson" size="sm" onClick={handleUnauthorizedBalanceProbe}>
+                      <Lock className="h-3.5 w-3.5" />
+                      Probe Underlying Collateral (ACL Denied)
+                    </Button>
+                  </div>
                 </div>
+                <p className="text-[11px] text-[#57534E]">
+                  Gasless (0 tBNB) EIP-712 permit — proves wallet ownership to Zama KMS off-chain.
+                </p>
               </div>
 
               {passportDecrypted !== null && (
@@ -788,8 +797,11 @@ export function ProofExplorer() {
         <CardHeader>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <CardTitle className="flex items-center gap-2">
-              <Database className="h-4 w-4 text-[#B45309]" />
-              Goldsky Institutional Back-Office Pipeline (`zama.decrypted_transfers` · Chain 97)
+              <Database className="h-4 w-4 shrink-0 text-[#B45309]" />
+              <span>
+                Goldsky Institutional Back-Office Pipeline (
+                <span className="font-mono">zama.decrypted_transfers</span> · Chain 97)
+              </span>
             </CardTitle>
             <Badge variant="ochre">Production Config · No Simulated Stream</Badge>
           </div>

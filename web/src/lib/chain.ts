@@ -124,6 +124,7 @@ export async function checkAclAllowed(handle: Hex, account: Address): Promise<bo
 
 export async function fetchWalletChainState(account: Address) {
   const [
+    tbnbWei,
     usdcBal,
     wbnbBal,
     cUsdcHandle,
@@ -134,6 +135,7 @@ export async function fetchWalletChainState(account: Address) {
     position,
     riskProfile,
   ] = await Promise.all([
+    publicClient.getBalance({ address: account }),
     publicClient.readContract({ address: ADDRESSES.usdcMock, abi: ERC20_MOCK_ABI, functionName: "balanceOf", args: [account] }),
     publicClient.readContract({ address: ADDRESSES.wbnbMock, abi: ERC20_MOCK_ABI, functionName: "balanceOf", args: [account] }),
     publicClient.readContract({ address: ADDRESSES.cUsdcMock, abi: ERC7984_WRAPPER_ABI, functionName: "confidentialBalanceOf", args: [account] }),
@@ -146,6 +148,7 @@ export async function fetchWalletChainState(account: Address) {
   ]);
 
   return {
+    tbnbWei,
     usdcBal,
     wbnbBal,
     cUsdcHandle,

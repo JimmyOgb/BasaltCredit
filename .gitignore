@@ -3,9 +3,10 @@
 .env.*
 !.env.example
 
-# Local reference cache & tooling
+# Local reference cache, workspace rules & tooling
 .refs/
 .tools/
+GEMINI.md
 
 # Build & dependency artifacts
 node_modules/

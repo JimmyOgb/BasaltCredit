@@ -1,7 +1,12 @@
 # Phase 1A & Phase 4.5 (v2) Verification Receipt — BasaltCredit
 
 - **Static Lint Gate (`fhevm-lint v1.0.0`):** `0 error(s), 0 warning(s), 0 note(s)` across all 5 files in `contracts/src/` (`evidence/phase1a/fhevm-lint.log`).
-- **Foundry FHEVM Test Suite (`isolate = true` in `foundry.toml`, plain `forge test -vv`):** **19 / 19 tests PASSED** (`0` failed, `0` skipped) in `7.23s` (`evidence/phase1a/forge-test.log`).
+- **Foundry FHEVM Test Suite (`isolate = true` in `foundry.toml`, plain `forge test -vv`):** **22 / 22 tests PASSED** (`19` unit/adversarial + `3` bounded fuzz tests × `64` runs = `192` fuzz executions; `0` failed, `0` skipped) in `14.48s` (`evidence/phase1a/forge-test.log`).
+
+## Bounded Foundry Fuzz Invariants Verified (3 × 64 Runs)
+1. **`testFuzz_oraclePriceScalingAndShockBounds` (`64` runs):** Verified exact Chainlink scaling and shock toggle/restoration across the entire valid `[$0.01, $10,000.00]` range.
+2. **`testFuzz_hourlyInterestAccrualExactFloor` (`64` runs):** Verified encrypted hourly accrual equals exact `floor(principal * 800 * elapsedHours / 87_600_000)` across random borrows (`$1`–`$500k`) and horizons (`1h`–`8,760h`) with zero `uint64` overflow.
+3. **`testFuzz_badDebtLiquidationCapsKeeperAndConservesAccounting` (`64` runs):** Verified severe `-77%` to `-99.7%` crashes cap keeper repayment strictly at `ceil(collat * priceCents / 105)` with exact collateral & debt conservation and zero underflow.
 
 ## P0 Audit Remediation Regressions Verified (6 / 6)
 1. **Hourly Step + Encrypted Remainder Accumulator (`test_frequentBorrowZeroCannotEraseInterest`):** Verified sub-hour `borrow(0)` does not advance `lastAccrued`, and 72 consecutive 10-hour `borrow(0)` calls over 30 days accrue exact 8% APR interest (`164,383,561` micro-USDC) with zero erasure.

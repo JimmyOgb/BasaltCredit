@@ -1,16 +1,30 @@
 Compiling 1 files with Solc 0.8.27
-Solc 0.8.27 finished in 48.62s
+Solc 0.8.27 finished in 28.53s
 Compiler run successful!
 
-Ran 19 tests for test/CreditVault.t.sol:CreditVaultTest
-[PASS] test_accessControlAndOracleStalenessGuards() (gas: 7945)
-[PASS] test_backofficeTokenViewDelegationAndRevocation() (gas: 287707)
-[PASS] test_defaultRiskProfileEnablesOneWalletJudgeSandboxWithCuratorOnlyAcl() (gas: 7043138)
-[PASS] test_depositLpAndSupplyCollateralClampBeforeTransfer() (gas: 3600126)
-[PASS] test_emptyWalletFailsSolvencyPassport() (gas: 3289120)
-[PASS] test_frequentBorrowZeroCannotEraseInterest() (gas: 126515632)
-[PASS] test_fullCreditLifecycleWithInterestAndYield() (gas: 7238843)
-[PASS] test_hcuAndDepthBudgetAcrossAllCoreOperations() (gas: 17546125)
+Ran 22 tests for test/CreditVault.t.sol:CreditVaultTest
+[PASS] testFuzz_badDebtLiquidationCapsKeeperAndConservesAccounting(uint64,uint64) (runs: 64, μ: 7000586, ~: 7000825)
+Logs:
+  Bound result 385230232
+  Bound result 5159
+
+[PASS] testFuzz_hourlyInterestAccrualExactFloor(uint64,uint16) (runs: 64, μ: 6021585, ~: 6021552)
+Logs:
+  Bound result 169774501851
+  Bound result 1
+
+[PASS] testFuzz_oraclePriceScalingAndShockBounds(uint64) (runs: 64, μ: 182022, ~: 181831)
+Logs:
+  Bound result 551612
+
+[PASS] test_accessControlAndOracleStalenessGuards() (gas: 7900)
+[PASS] test_backofficeTokenViewDelegationAndRevocation() (gas: 287721)
+[PASS] test_defaultRiskProfileEnablesOneWalletJudgeSandboxWithCuratorOnlyAcl() (gas: 7043167)
+[PASS] test_depositLpAndSupplyCollateralClampBeforeTransfer() (gas: 3600057)
+[PASS] test_emptyWalletFailsSolvencyPassport() (gas: 3289078)
+[PASS] test_frequentBorrowZeroCannotEraseInterest() (gas: 126515858)
+[PASS] test_fullCreditLifecycleWithInterestAndYield() (gas: 7238783)
+[PASS] test_hcuAndDepthBudgetAcrossAllCoreOperations() (gas: 17546065)
 Logs:
   [HCU] setBorrowerRiskProfile tx: 830000
   [HCU] setBorrowerRiskProfile depth: 368000
@@ -37,17 +51,17 @@ Logs:
   [HCU] withdrawLP(realized_backed) tx: 3253032
   [HCU] withdrawLP(realized_backed) depth: 2007000
 
-[PASS] test_healthyLiquidationHuntSilentlyZeroesThenShockTriggersRealLiquidation() (gas: 9001555)
-[PASS] test_idleLpDepositsNeverAccrueUnbackedYieldAndWithdrawCleanly() (gas: 9657296)
-[PASS] test_kmsBreachCheckAndReplayProtection() (gas: 4741787)
-[PASS] test_oracleRejectsStaleRoundAndFutureTimestamp() (gas: 172865)
-[PASS] test_overBorrowSilentlyZeroAndCuratorCeilingHiddenFromBorrower() (gas: 5371129)
-[PASS] test_overLtvBorrowSilentlyZero() (gas: 5532646)
-[PASS] test_severeBadDebtCapsKeeperRepayment() (gas: 6995288)
-[PASS] test_solvencyAndPositionPassportsWithStrictIsolation() (gas: 5669503)
-[PASS] test_unfundedKeeperSeizesZeroCollateral() (gas: 6484785)
-[PASS] test_withdrawCollateralRespectsLtvSilently() (gas: 6316069)
-[PASS] test_zeroBalanceDepositAndSupplyCannotInflateVaultBooks() (gas: 1563640)
-Suite result: ok. 19 passed; 0 failed; 0 skipped; finished in 7.23s (14.16s CPU time)
+[PASS] test_healthyLiquidationHuntSilentlyZeroesThenShockTriggersRealLiquidation() (gas: 9001462)
+[PASS] test_idleLpDepositsNeverAccrueUnbackedYieldAndWithdrawCleanly() (gas: 9657234)
+[PASS] test_kmsBreachCheckAndReplayProtection() (gas: 4741655)
+[PASS] test_oracleRejectsStaleRoundAndFutureTimestamp() (gas: 172891)
+[PASS] test_overBorrowSilentlyZeroAndCuratorCeilingHiddenFromBorrower() (gas: 5371141)
+[PASS] test_overLtvBorrowSilentlyZero() (gas: 5532630)
+[PASS] test_severeBadDebtCapsKeeperRepayment() (gas: 6995172)
+[PASS] test_solvencyAndPositionPassportsWithStrictIsolation() (gas: 5669479)
+[PASS] test_unfundedKeeperSeizesZeroCollateral() (gas: 6484735)
+[PASS] test_withdrawCollateralRespectsLtvSilently() (gas: 6316024)
+[PASS] test_zeroBalanceDepositAndSupplyCannotInflateVaultBooks() (gas: 1563682)
+Suite result: ok. 22 passed; 0 failed; 0 skipped; finished in 14.48s (34.61s CPU time)
 
-Ran 1 test suite in 7.86s (7.23s CPU time): 19 tests passed, 0 failed, 0 skipped (19 total tests)
+Ran 1 test suite in 14.53s (14.48s CPU time): 22 tests passed, 0 failed, 0 skipped (22 total tests)

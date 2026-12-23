@@ -853,4 +853,102 @@ contract CreditVaultTest is TestFhevm {
         assertEq(price, 44_000);
         assertFalse(shocked);
     }
+
+    // -------------------------------------------------------------------------
+    // 12. Bounded Foundry Fuzz Tests (exercises [fuzz] runs = 64 in foundry.toml)
+    // -------------------------------------------------------------------------
+
+    /// @notice Fuzz #1: PriceOracleRouter scales every valid Chainlink price across [$0.01, $10,000.00]
+    ///         and cleanly toggles stress-shock mode without rounding drift or overflow.
+    function testFuzz_oraclePriceScalingAndShockBounds(uint64 rawPriceCents) public {
+        rawPriceCents = uint64(bound(rawPriceCents, oracle.MIN_PRICE_CENTS(), oracle.MAX_PRICE_CENTS()));
+
+        feed.setPrice(int256(uint256(rawPriceCents)) * 1e6);
+        (uint64 liveCents, bool liveShocked, uint256 updatedAt) = oracle.getPriceCents();
+        assertEq(liveCents, rawPriceCents);
+        assertFalse(liveShocked);
+        assertEq(updatedAt, block.timestamp);
+
+        vm.prank(curator);
+        oracle.setPriceShock(rawPriceCents);
+        (uint64 shockCents, bool isShocked, ) = oracle.getPriceCents();
+        assertEq(shockCents, rawPriceCents);
+        assertTrue(isShocked);
+
+        vm.prank(curator);
+        oracle.clearPriceShock();
+        (uint64 restoredCents, bool restoredShocked, ) = oracle.getPriceCents();
+        assertEq(restoredCents, rawPriceCents);
+        assertFalse(restoredShocked);
+    }
+
+    /// @notice Fuzz #2: Hourly encrypted interest accrual matches exact floor(principal * 800 * hours / 87_600_000)
+    ///         across random borrow sizes [$1, $500k] and horizons [1h, 8760h] with zero uint64 overflow.
+    function testFuzz_hourlyInterestAccrualExactFloor(uint64 borrowAmount, uint16 elapsedHours) public {
+        borrowAmount = uint64(bound(borrowAmount, 1e6, 500_000e6));
+        elapsedHours = uint16(bound(elapsedHours, 1, 8_760));
+
+        _mintAndWrapUSDC(lp, 600_000e6);
+        _depositLP(lp, 600_000e6);
+        _configureBorrower(borrower, 600_000e6, 7_500, 8_500);
+        _mintAndWrapWBNB(borrower, 5_000e6);
+        _supplyCollateral(borrower, 5_000e6);
+
+        _borrow(borrower, borrowAmount);
+
+        vm.warp(block.timestamp + uint256(elapsedHours) * 1 hours);
+        feed.setPrice(int256(uint256(INITIAL_BNB_PRICE_8DEC)));
+        _borrow(borrower, 0);
+
+        uint64 expectedInterest = uint64((uint256(borrowAmount) * 800 * uint256(elapsedHours)) / 87_600_000);
+        (, euint64 principalH, euint64 accIntH, ) = vault.getPositionBreakdown(borrower);
+        (, euint64 totalDebtH, ) = vault.getPosition(borrower);
+
+        assertEq(decrypt(principalH, address(vault), borrowerKey), borrowAmount);
+        assertEq(decrypt(accIntH, address(vault), borrowerKey), expectedInterest);
+        assertEq(decrypt(totalDebtH, address(vault), borrowerKey), borrowAmount + expectedInterest);
+    }
+
+    /// @notice Fuzz #3: Under arbitrary severe price crashes [-77%, -99.7%], bad-debt liquidation caps keeper
+    ///         repayment strictly to ceil(collat * priceCents / 105), preserves exact token conservation,
+    ///         and never underflows borrower collateral or debt.
+    function testFuzz_badDebtLiquidationCapsKeeperAndConservesAccounting(uint64 collatMicro, uint64 crashPriceCents)
+        public
+    {
+        collatMicro = uint64(bound(collatMicro, 1e6, 500e6)); // 1 to 500 WBNB
+        crashPriceCents = uint64(bound(crashPriceCents, 100, 10_000)); // $1.00 to $100.00 / BNB
+
+        // Initial collateral worth collatMicro * 440; borrow 50% (= collatMicro * 220 <= $110,000)
+        uint64 initialDebt = collatMicro * 220;
+
+        _mintAndWrapUSDC(lp, 200_000e6);
+        _depositLP(lp, 200_000e6);
+        _configureBorrower(borrower, 200_000e6, 7_500, 8_500);
+        _mintAndWrapWBNB(borrower, collatMicro);
+        _supplyCollateral(borrower, collatMicro);
+        _borrow(borrower, initialDebt);
+
+        vm.prank(curator);
+        oracle.setPriceShock(crashPriceCents);
+
+        _mintAndWrapUSDC(keeper, 200_000e6);
+        _liquidate(keeper, borrower, initialDebt);
+
+        uint64 maxRepayFromCollat = uint64((uint256(collatMicro) * uint256(crashPriceCents) + 104) / 105);
+        uint64 expectedRepaid = maxRepayFromCollat < initialDebt ? maxRepayFromCollat : initialDebt;
+        uint64 expectedSeizeRaw =
+            uint64((uint256(expectedRepaid) * 10_500) / (uint256(crashPriceCents) * 100));
+        uint64 expectedSeized = expectedSeizeRaw < collatMicro ? expectedSeizeRaw : collatMicro;
+
+        uint64 keeperCusdcAfter = decrypt(cUSDC.confidentialBalanceOf(keeper), address(cUSDC), keeperKey);
+        uint64 keeperCwbnbAfter = decrypt(cWBNB.confidentialBalanceOf(keeper), address(cWBNB), keeperKey);
+        (euint64 colAfterH, euint64 debtAfterH, ) = vault.getPosition(borrower);
+        uint64 colAfter = decrypt(colAfterH, address(vault), borrowerKey);
+        uint64 debtAfter = decrypt(debtAfterH, address(vault), borrowerKey);
+
+        assertEq(keeperCusdcAfter, 200_000e6 - expectedRepaid, "keeper must never overpay");
+        assertEq(keeperCwbnbAfter, expectedSeized, "keeper seizure mismatch");
+        assertEq(colAfter + expectedSeized, collatMicro, "collateral conservation failed");
+        assertEq(debtAfter + expectedRepaid, initialDebt, "debt conservation failed");
+    }
 }

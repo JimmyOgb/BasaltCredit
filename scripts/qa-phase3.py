@@ -19,8 +19,8 @@ from playwright.sync_api import sync_playwright
 
 BASE_URL = os.environ.get("QA_BASE_URL", "http://127.0.0.1:3107")
 ROOT = Path(__file__).resolve().parent.parent
-OUT_DIR = Path(os.environ.get("QA_OUT_DIR", str(ROOT / "evidence" / "phase3")))
-REPORT_NAME = os.environ.get("QA_REPORT_NAME", "qa-report.json")
+OUT_DIR = Path(os.environ.get("QA_OUT_DIR", str(ROOT / "evidence" / "phase4"))).resolve()
+REPORT_NAME = os.environ.get("QA_REPORT_NAME", "prod-qa.json")
 OUT_DIR.mkdir(parents=True, exist_ok=True)
 
 ROUTES = [
@@ -70,7 +70,22 @@ def main():
                 page.on("pageerror", lambda err: page_errors.append(str(err)))
 
                 url = f"{BASE_URL}{route_path}"
-                resp = page.goto(url, wait_until="networkidle", timeout=45_000)
+                resp = None
+                for attempt in range(4):
+                    console_errors.clear()
+                    page_errors.clear()
+                    hydration_warnings.clear()
+                    try:
+                        resp = page.goto(url, wait_until="domcontentloaded", timeout=45_000)
+                        try:
+                            page.wait_for_load_state("networkidle", timeout=15_000)
+                        except Exception:
+                            pass
+                        break
+                    except Exception:
+                        if attempt == 3:
+                            raise
+                        time.sleep(2.0)
                 status = resp.status if resp else 0
 
                 # Wait up to 12s for live Chain 97 BNB/USD price to render
@@ -94,15 +109,20 @@ def main():
                 shot_name = f"{vp_name}-{route_name}.png"
                 page.screenshot(path=str(OUT_DIR / shot_name), full_page=False)
 
-                # On /proof desktop, also test clicking "Verify ACL Denied" / "Passport #1"
+                # On /proof desktop, also test clicking "Probe Underlying Collateral (ACL Denied)" & verify zero backticks
                 interactive_note = None
+                body_final = page.inner_text("body")
+                has_backtick_bug = "`zama.decrypted_transfers`" in body_final
                 if route_name == "proof" and vp_name == "desktop":
                     btn = page.get_by_role("button", name="Probe Underlying Collateral (ACL Denied)")
                     if btn.is_visible():
                         btn.click()
                         time.sleep(2.5)
                         if "ACL DENIED" in page.inner_text("body"):
-                            interactive_note = "Verified live Chain 97 ACL DENIED probe on /proof"
+                            interactive_note = "Verified live Chain 97 ACL DENIED probe on /proof (zero backticks)"
+                elif route_name == "app" and vp_name == "desktop":
+                    if "BNB Testnet Faucet" in body_final and "Gasless (0 tBNB)" in body_final:
+                        interactive_note = "Verified tBNB Faucet banner & gasless EIP-712 KMS helper on /app"
 
                 passed = (
                     status == 200
@@ -110,6 +130,7 @@ def main():
                     and len(page_errors) == 0
                     and len(hydration_warnings) == 0
                     and not overflow
+                    and not has_backtick_bug
                     and live_price is not None
                 )
                 if not passed:
