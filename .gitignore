@@ -13,5 +13,7 @@ out/
 cache/
 broadcast/
 .next/
+.vercel/
+*.tsbuildinfo
 dist/
 coverage/

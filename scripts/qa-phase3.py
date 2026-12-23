@@ -19,7 +19,8 @@ from playwright.sync_api import sync_playwright
 
 BASE_URL = os.environ.get("QA_BASE_URL", "http://127.0.0.1:3107")
 ROOT = Path(__file__).resolve().parent.parent
-OUT_DIR = ROOT / "evidence" / "phase3"
+OUT_DIR = Path(os.environ.get("QA_OUT_DIR", str(ROOT / "evidence" / "phase3")))
+REPORT_NAME = os.environ.get("QA_REPORT_NAME", "qa-report.json")
 OUT_DIR.mkdir(parents=True, exist_ok=True)
 
 ROUTES = [
@@ -126,7 +127,7 @@ def main():
                     "pageErrors": page_errors,
                     "hydrationWarnings": hydration_warnings,
                     "interactiveNote": interactive_note,
-                    "screenshot": f"evidence/phase3/{shot_name}",
+                    "screenshot": f"{OUT_DIR.relative_to(ROOT).as_posix()}/{shot_name}",
                     "passed": passed,
                 }
                 report["checks"].append(entry)
@@ -137,8 +138,8 @@ def main():
             context.close()
         browser.close()
 
-    (OUT_DIR / "qa-report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
-    print(f"\nSaved QA report to {OUT_DIR / 'qa-report.json'} | allPassed={report['allPassed']}")
+    (OUT_DIR / REPORT_NAME).write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    print(f"\nSaved QA report to {OUT_DIR / REPORT_NAME} | allPassed={report['allPassed']}")
     sys.exit(0 if report["allPassed"] else 1)
 
 
