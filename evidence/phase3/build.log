@@ -3,11 +3,12 @@
 > next build
 
    ▲ Next.js 15.5.31
+   - Environments: .env.local
 
    Creating an optimized production build ...
-(node:9800) [DEP0205] DeprecationWarning: `module.register()` is deprecated. Use `module.registerHooks()` instead.
+(node:3124) [DEP0205] DeprecationWarning: `module.register()` is deprecated. Use `module.registerHooks()` instead.
 (Use `node --trace-deprecation ...` to show where the warning was created)
- ✓ Compiled successfully in 22.0s
+ ✓ Compiled successfully in 25.4s
    Linting and checking validity of types ...
    Collecting page data ...
    Generating static pages (0/7) ...
@@ -21,9 +22,9 @@
 Route (app)                                 Size  First Load JS
 ┌ ○ /                                    54.8 kB         286 kB
 ├ ○ /_not-found                            999 B         104 kB
-├ ○ /app                                 18.8 kB         263 kB
+├ ○ /app                                   19 kB         263 kB
 ├ ○ /icon.svg                                0 B            0 B
-└ ○ /proof                               11.9 kB         249 kB
+└ ○ /proof                               12.1 kB         250 kB
 + First Load JS shared by all             103 kB
   ├ chunks/255-ee6842dfa73420d2.js       46.3 kB
   ├ chunks/4bd1b696-409494caf8c83275.js  54.2 kB

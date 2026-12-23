@@ -1,4 +1,4 @@
-# BasaltCredit — Goldsky Turbo Pipeline for Institutional Back-Office Reconciliation
+# BasaltCredit v2 — Goldsky Turbo Pipeline for Institutional Back-Office Reconciliation
 # Docs: https://docs.goldsky.com/turbo-pipelines/sources/zama-decrypted-transfers
 #
 # Prerequisites:
@@ -8,8 +8,8 @@
 #          --value '{"type":"turbo","value":"0x<ZERO_FUND_DELEGATE_PRIVATE_KEY>"}'
 #   3. Authorize that delegate address on BSC Testnet ACL (0x9Adac873Ae2f737AF011f0778305Cff0B220ac36)
 #      for each confidential token contract:
-#        IACL.delegateForUserDecryption(delegateAddress, cUSDCMock, expiryTimestamp)
-#        IACL.delegateForUserDecryption(delegateAddress, cWBNBMock, expiryTimestamp)
+#        Vault-side:  CreditVault.delegateTokenViewToBackoffice(token, delegateAddress, expiryTimestamp)
+#        Holder-side: IACL.delegateForUserDecryption(delegateAddress, token, expiryTimestamp)
 #   4. Note: BSC Testnet (chain_id: 97) does NOT require a Zama relayer API key.
 #      On Mainnet (Q1 2027), add `relayer_api_key: ZAMA_RELAYER_API_KEY` under `secrets`.
 
@@ -22,9 +22,10 @@ sources:
     dataset_name: zama.decrypted_transfers
     version: 1.0.0
     chain_id: 97
-    start_at: latest
-    # Official Chain 97 cUSDCMock + deployed BasaltCredit cWBNBMock
-    tokens: "0xbD875FBC6048461f703691793049Da082CeF9e78,0xa27e390CC82793911D805D4cB3E0c50F2117C77A"
+    # Pinned to BasaltCredit v2 BSC Testnet deployment block (WBNBMock / cWBNBMock / PriceOracleRouter)
+    start_at: 150077423
+    # Official Chain 97 cUSDCMock + deployed BasaltCredit v2 cWBNBMock
+    tokens: "0xbD875FBC6048461f703691793049Da082CeF9e78,0xFf200F2cB3e92E0c2e4Ec009aA9D70b4Ae105E73"
     secrets:
       delegate_private_key: BASALT_DELEGATE_PRIVATE_KEY
 
@@ -48,6 +49,22 @@ transforms:
       FROM confidential_transfers
 
 sinks:
+  # Local/staging console debug sink (active by default)
   backoffice_stream:
     type: print
     from: basalt_ledger_entries
+
+  # Production persistent PostgreSQL sub-ledger sink (uncomment & attach Goldsky secret to enable):
+  # backoffice_postgres:
+  #   type: postgres
+  #   from: basalt_ledger_entries
+  #   schema: basalt_backoffice
+  #   table: decrypted_erc7984_transfers
+  #   secret_name: BASALT_BACKOFFICE_POSTGRES_URL
+
+  # Production Webhook / SIEM compliance sink (uncomment & attach Goldsky secret to enable):
+  # backoffice_webhook:
+  #   type: webhook
+  #   from: basalt_ledger_entries
+  #   url: https://compliance.institution.example/api/goldsky/basalt-transfers
+  #   secret_name: BASALT_WEBHOOK_HMAC_SECRET

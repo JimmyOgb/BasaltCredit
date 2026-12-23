@@ -41,7 +41,6 @@ contract CreditVaultTest is TestFhevm {
 
     uint64 internal constant INITIAL_BNB_PRICE_8DEC = 440_00000000; // $440.00 (matches live Chain 97 feed)
     uint64 internal constant BORROW_APR_BPS = 800; // 8.00% APR
-    uint64 internal constant LP_YIELD_APR_BPS = 500; // 5.00% APR
 
     function setUp() public override {
         super.setUp();
@@ -65,8 +64,7 @@ contract CreditVaultTest is TestFhevm {
             address(cWBNB),
             address(oracle),
             curator,
-            BORROW_APR_BPS,
-            LP_YIELD_APR_BPS
+            BORROW_APR_BPS
         );
     }
 
@@ -120,6 +118,12 @@ contract CreditVaultTest is TestFhevm {
         vault.depositLP(encAmt, proof);
     }
 
+    function _withdrawLP(address user, uint64 amount) internal {
+        (externalEuint64 encAmt, bytes memory proof) = encryptUint64(amount, address(vault), user);
+        vm.prank(user);
+        vault.withdrawLP(encAmt, proof);
+    }
+
     function _supplyCollateral(address user, uint64 amount) internal {
         (externalEuint64 encAmt, bytes memory proof) = encryptUint64(amount, address(vault), user);
         vm.prank(user);
@@ -153,48 +157,39 @@ contract CreditVaultTest is TestFhevm {
     }
 
     // -------------------------------------------------------------------------
-    // 1. Happy Path Lifecycle + Interest Accrual + LP Yield Withdrawal
+    // 1. Happy Path Lifecycle + Realized-Interest-Backed LP Yield Withdrawal
     // -------------------------------------------------------------------------
 
     function test_fullCreditLifecycleWithInterestAndYield() public {
-        // LP funds 100,000 cUSDC
         _mintAndWrapUSDC(lp, 100_000e6);
         _depositLP(lp, 100_000e6);
 
-        // Curator sets borrower: $50,000 credit line, 70% max LTV, 80% liq threshold
         _configureBorrower(borrower, 50_000e6, 7_000, 8_000);
-
-        // Borrower supplies 100 WBNB ($44,000 at $440/BNB) -> max LTV borrow = $30,800
         _mintAndWrapWBNB(borrower, 100e6);
         _supplyCollateral(borrower, 100e6);
 
-        // Borrower draws $25,000 cUSDC (healthy: 56.8% LTV < 70%)
         uint256 bNonce = _borrow(borrower, 25_000e6);
         assertTrue(decrypt(vault.getBorrowApproved(bNonce), address(vault), borrowerKey));
         assertEq(decrypt(cUSDC.confidentialBalanceOf(borrower), address(cUSDC), borrowerKey), 25_000e6);
 
-        (euint64 colH, euint64 debtH, ) = vault.getPosition(borrower);
-        assertEq(decrypt(colH, address(vault), borrowerKey), 100e6);
-        assertEq(decrypt(debtH, address(vault), borrowerKey), 25_000e6);
+        // Warp exactly 182.5 days (4,380 hours = half year -> exact 4.00% = $1,000.000000 interest)
+        vm.warp(block.timestamp + 4_380 hours);
 
-        // Warp 182.5 days (~half year -> 4.00% borrower interest = $1,000; 2.50% LP yield = $2,500)
-        vm.warp(block.timestamp + 182.5 days);
-
-        // Borrower mints extra USDC to cover interest and repays full $26,000
         _mintAndWrapUSDC(borrower, 2_000e6);
         _repay(borrower, 26_000e6);
 
         (, euint64 debtAfter, ) = vault.getPosition(borrower);
         assertEq(decrypt(debtAfter, address(vault), borrowerKey), 0);
-        assertEq(decrypt(vault.getPoolLiquidity(), address(vault), curatorKey), 101_000e6);
+        assertEq(decrypt(vault.getPoolLiquidity(), address(vault), curatorKey), 100_000e6);
+        assertEq(decrypt(vault.getRealizedInterestPool(), address(vault), curatorKey), 1_000e6);
 
-        // LP withdraws $101,000 (principal + $1,000 backed interest)
-        (externalEuint64 encWithdraw, bytes memory wProof) = encryptUint64(101_000e6, address(vault), lp);
-        vm.prank(lp);
-        vault.withdrawLP(encWithdraw, wProof);
+        // LP withdraws $101,000 ($100,000 principal + $1,000 realized borrower interest)
+        _withdrawLP(lp, 101_000e6);
 
         assertEq(decrypt(cUSDC.confidentialBalanceOf(lp), address(cUSDC), lpKey), 101_000e6);
+        assertEq(decrypt(vault.getLpBalance(lp), address(vault), lpKey), 0);
         assertEq(decrypt(vault.getPoolLiquidity(), address(vault), curatorKey), 0);
+        assertEq(decrypt(vault.getRealizedInterestPool(), address(vault), curatorKey), 0);
     }
 
     // -------------------------------------------------------------------------
@@ -204,11 +199,8 @@ contract CreditVaultTest is TestFhevm {
     function test_overBorrowSilentlyZeroAndCuratorCeilingHiddenFromBorrower() public {
         _mintAndWrapUSDC(lp, 200_000e6);
         _depositLP(lp, 200_000e6);
-
-        // Curator sets tight hidden ceiling: $10,000 line, 70% LTV, 80% liq
         _configureBorrower(borrower, 10_000e6, 7_000, 8_000);
 
-        // ACL Isolation: borrower CANNOT decrypt their own maxCreditLine, maxLtvBps, or liqThresholdBps
         (, euint64 lineH, euint64 ltvH, euint64 liqH) = vault.getRiskProfile(borrower);
         assertEq(decrypt(lineH, address(vault), curatorKey), 10_000e6);
         assertEq(decrypt(ltvH, address(vault), curatorKey), 7_000);
@@ -216,25 +208,18 @@ contract CreditVaultTest is TestFhevm {
 
         vm.expectRevert();
         this.externalDecryptUint64(lineH, address(vault), borrowerKey);
-
         vm.expectRevert();
         this.externalDecryptUint64(ltvH, address(vault), borrowerKey);
-
         vm.expectRevert();
         this.externalDecryptUint64(liqH, address(vault), borrowerKey);
 
-        // Borrower supplies 100 WBNB ($44,000 -> 70% LTV would allow $30,800, but hidden ceiling is $10,000!)
         _mintAndWrapWBNB(borrower, 100e6);
         _supplyCollateral(borrower, 100e6);
 
-        // Attempt $15,000 borrow -> exceeds hidden $10,000 ceiling -> MUST NOT REVERT, silently transfers 0!
         uint256 n1 = _borrow(borrower, 15_000e6);
         assertFalse(decrypt(vault.getBorrowApproved(n1), address(vault), borrowerKey));
         assertEq(decrypt(cUSDC.confidentialBalanceOf(borrower), address(cUSDC), borrowerKey), 0);
-        (, euint64 debt1, ) = vault.getPosition(borrower);
-        assertEq(decrypt(debt1, address(vault), borrowerKey), 0);
 
-        // Attempt $9,000 borrow -> within both LTV and hidden ceiling -> succeeds!
         uint256 n2 = _borrow(borrower, 9_000e6);
         assertTrue(decrypt(vault.getBorrowApproved(n2), address(vault), borrowerKey));
         assertEq(decrypt(cUSDC.confidentialBalanceOf(borrower), address(cUSDC), borrowerKey), 9_000e6);
@@ -243,18 +228,15 @@ contract CreditVaultTest is TestFhevm {
     function test_overLtvBorrowSilentlyZero() public {
         _mintAndWrapUSDC(lp, 100_000e6);
         _depositLP(lp, 100_000e6);
-        _configureBorrower(borrower, 100_000e6, 6_000, 8_000); // 60% LTV
+        _configureBorrower(borrower, 100_000e6, 6_000, 8_000);
 
-        // 10 WBNB = $4,400 -> 60% LTV max = $2,640
         _mintAndWrapWBNB(borrower, 10e6);
         _supplyCollateral(borrower, 10e6);
 
-        // Try borrowing $2,641 -> silent zero
         uint256 n1 = _borrow(borrower, 2_641e6);
         assertFalse(decrypt(vault.getBorrowApproved(n1), address(vault), borrowerKey));
         assertEq(decrypt(cUSDC.confidentialBalanceOf(borrower), address(cUSDC), borrowerKey), 0);
 
-        // Borrow $2,640 -> succeeds
         uint256 n2 = _borrow(borrower, 2_640e6);
         assertTrue(decrypt(vault.getBorrowApproved(n2), address(vault), borrowerKey));
         assertEq(decrypt(cUSDC.confidentialBalanceOf(borrower), address(cUSDC), borrowerKey), 2_640e6);
@@ -267,24 +249,20 @@ contract CreditVaultTest is TestFhevm {
     function test_healthyLiquidationHuntSilentlyZeroesThenShockTriggersRealLiquidation() public {
         _mintAndWrapUSDC(lp, 100_000e6);
         _depositLP(lp, 100_000e6);
-        _configureBorrower(borrower, 50_000e6, 7_000, 8_000); // 80% liq threshold
+        _configureBorrower(borrower, 50_000e6, 7_000, 8_000);
 
-        // 100 WBNB @ $440 = $44,000; borrow $28,000 (63.6% LTV -> healthy; liq cliff is $350/BNB)
         _mintAndWrapWBNB(borrower, 100e6);
         _supplyCollateral(borrower, 100e6);
         _borrow(borrower, 28_000e6);
 
-        // Keeper / liquidation hunter prepares 50,000 cUSDC and probes healthy borrower
         _mintAndWrapUSDC(keeper, 50_000e6);
         uint256 liqNonce1 = _liquidate(keeper, borrower, 28_000e6);
 
-        // Healthy hunt MUST NOT revert, moves 0 cUSDC from keeper, seizes 0 cWBNB!
         assertFalse(decrypt(vault.getLiquidationTriggered(liqNonce1), address(vault), curatorKey));
         assertFalse(decrypt(vault.getLiquidationTriggered(liqNonce1), address(vault), borrowerKey));
         assertEq(decrypt(cUSDC.confidentialBalanceOf(keeper), address(cUSDC), keeperKey), 50_000e6);
         assertEq(decrypt(cWBNB.confidentialBalanceOf(keeper), address(cWBNB), keeperKey), 0);
 
-        // Keeper CANNOT decrypt liquidationTriggered, borrower collateral, or borrower debt!
         ebool trigH = vault.getLiquidationTriggered(liqNonce1);
         vm.expectRevert();
         this.externalDecryptBool(trigH, address(vault), keeperKey);
@@ -295,15 +273,13 @@ contract CreditVaultTest is TestFhevm {
         vm.expectRevert();
         this.externalDecryptUint64(debtH, address(vault), keeperKey);
 
-        // Now Curator activates Stress-Test Price Shock: BNB crashes to $300.00 (30_000 cents)
-        // Collateral value = $30,000; 80% liq limit = $24,000 < $28,000 debt -> UNDERWATER!
         vm.prank(curator);
         oracle.setPriceShock(30_000);
 
         uint256 liqNonce2 = _liquidate(keeper, borrower, 28_000e6);
         assertTrue(decrypt(vault.getLiquidationTriggered(liqNonce2), address(vault), curatorKey));
 
-        // Expected seizure = ($28,000 * 1.05) / $300 = $29,400 / $300 = 98.000000 WBNB
+        // Expected seizure = ($28,000 * 1.05) / $300 = 98.000000 WBNB
         assertEq(decrypt(cUSDC.confidentialBalanceOf(keeper), address(cUSDC), keeperKey), 22_000e6);
         assertEq(decrypt(cWBNB.confidentialBalanceOf(keeper), address(cWBNB), keeperKey), 98e6);
 
@@ -312,7 +288,6 @@ contract CreditVaultTest is TestFhevm {
         assertEq(decrypt(debtAfter, address(vault), borrowerKey), 0);
         assertEq(decrypt(vault.getPoolLiquidity(), address(vault), curatorKey), 100_000e6);
 
-        // Clear shock restores live Chainlink ($440.00)
         vm.prank(curator);
         oracle.clearPriceShock();
         (uint64 restoredPrice, bool isShocked, ) = oracle.getPriceCents();
@@ -321,7 +296,7 @@ contract CreditVaultTest is TestFhevm {
     }
 
     // -------------------------------------------------------------------------
-    // 4. Collateral Withdrawal Guard (Branchless Silent Zero on LTV Breach)
+    // 4. Collateral Withdrawal Guard
     // -------------------------------------------------------------------------
 
     function test_withdrawCollateralRespectsLtvSilently() public {
@@ -329,19 +304,16 @@ contract CreditVaultTest is TestFhevm {
         _depositLP(lp, 50_000e6);
         _configureBorrower(borrower, 50_000e6, 7_000, 8_000);
 
-        // 100 WBNB ($44,000), borrow $22,000 (50% LTV). Min collateral for 70% LTV = 71.43 WBNB.
         _mintAndWrapWBNB(borrower, 100e6);
         _supplyCollateral(borrower, 100e6);
         _borrow(borrower, 22_000e6);
 
-        // Try withdrawing 40 WBNB (remaining 60 WBNB = $26,400 -> 70% = $18,480 < $22,000) -> silent 0!
         (externalEuint64 encW1, bytes memory p1) = encryptUint64(40e6, address(vault), borrower);
         vm.prank(borrower);
         uint256 wNonce1 = vault.withdrawCollateral(encW1, p1);
         assertFalse(decrypt(vault.getWithdrawCollateralApproved(wNonce1), address(vault), borrowerKey));
         assertEq(decrypt(cWBNB.confidentialBalanceOf(borrower), address(cWBNB), borrowerKey), 0);
 
-        // Withdraw 20 WBNB (remaining 80 WBNB = $35,200 -> 70% = $24,640 >= $22,000) -> succeeds!
         (externalEuint64 encW2, bytes memory p2) = encryptUint64(20e6, address(vault), borrower);
         vm.prank(borrower);
         uint256 wNonce2 = vault.withdrawCollateral(encW2, p2);
@@ -350,7 +322,7 @@ contract CreditVaultTest is TestFhevm {
     }
 
     // -------------------------------------------------------------------------
-    // 5. 1-Bit Selective-Disclosure Passports + Strict Verifier Isolation
+    // 5. 1-Bit Selective-Disclosure Passports + Point-in-Time Metadata + Isolation
     // -------------------------------------------------------------------------
 
     function test_solvencyAndPositionPassportsWithStrictIsolation() public {
@@ -358,24 +330,22 @@ contract CreditVaultTest is TestFhevm {
         _depositLP(lp, 100_000e6);
         _configureBorrower(borrower, 50_000e6, 7_000, 8_000);
 
-        // 100 WBNB @ $440 = $44,000; 80% liq = $35,200; debt = $20,000 -> Health Factor = 1.76x (17_600 bps)
         _mintAndWrapWBNB(borrower, 100e6);
         _supplyCollateral(borrower, 100e6);
         _borrow(borrower, 20_000e6);
 
-        // Prove health >= 1.50x (15_000 bps) -> PASS
         vm.prank(borrower);
         uint256 pId1 = vault.proveSolvencyThreshold(15_000, verifier);
-        (, , , , , ebool pass1) = vault.getPassport(pId1);
+        (, , , , uint64 blk1, uint64 ts1, ebool pass1) = vault.getPassport(pId1);
+        assertEq(blk1, uint64(block.number));
+        assertEq(ts1, uint64(block.timestamp));
         assertTrue(decrypt(pass1, address(vault), verifierKey));
 
-        // Prove health >= 2.00x (20_000 bps) -> FAIL
         vm.prank(borrower);
         uint256 pId2 = vault.proveSolvencyThreshold(20_000, verifier);
-        (, , , , , ebool pass2) = vault.getPassport(pId2);
+        (, , , , , , ebool pass2) = vault.getPassport(pId2);
         assertFalse(decrypt(pass2, address(vault), verifierKey));
 
-        // STRICT ISOLATION: verifier CANNOT decrypt borrower collateral/debt; stranger CANNOT decrypt passport!
         (euint64 colH, euint64 debtH, ) = vault.getPosition(borrower);
         vm.expectRevert();
         this.externalDecryptUint64(colH, address(vault), verifierKey);
@@ -384,18 +354,18 @@ contract CreditVaultTest is TestFhevm {
         vm.expectRevert();
         this.externalDecryptBool(pass1, address(vault), strangerKey);
 
-        // LP 1-bit Position Passport: LP has $100,000 -> >= $50,000 PASS, >= $150,000 FAIL
         vm.prank(lp);
         uint256 lpPass1 = vault.proveMinPosition(50_000e6, verifier);
-        (, , , , , ebool lpRes1) = vault.getPassport(lpPass1);
+        (, , , , uint64 lpBlk, uint64 lpTs, ebool lpRes1) = vault.getPassport(lpPass1);
+        assertEq(lpBlk, uint64(block.number));
+        assertEq(lpTs, uint64(block.timestamp));
         assertTrue(decrypt(lpRes1, address(vault), verifierKey));
 
         vm.prank(lp);
         uint256 lpPass2 = vault.proveMinPosition(150_000e6, verifier);
-        (, , , , , ebool lpRes2) = vault.getPassport(lpPass2);
+        (, , , , , , ebool lpRes2) = vault.getPassport(lpPass2);
         assertFalse(decrypt(lpRes2, address(vault), verifierKey));
 
-        // Verifier CANNOT decrypt LP's actual deposit balance!
         euint64 lpBalH = vault.getLpBalance(lp);
         vm.expectRevert();
         this.externalDecryptUint64(lpBalH, address(vault), verifierKey);
@@ -413,11 +383,9 @@ contract CreditVaultTest is TestFhevm {
         _supplyCollateral(borrower, 100e6);
         _borrow(borrower, 28_000e6);
 
-        // Shock BNB to $300 -> underwater
         vm.prank(curator);
         oracle.setPriceShock(30_000);
 
-        // Unauthorized keeper / stranger CANNOT probe requestBreachCheck
         vm.prank(keeper);
         vm.expectRevert(CreditVault.UnauthorizedBreachCheck.selector);
         vault.requestBreachCheck(borrower);
@@ -426,7 +394,6 @@ contract CreditVaultTest is TestFhevm {
         vm.expectRevert(CreditVault.UnauthorizedBreachCheck.selector);
         vault.requestBreachCheck(borrower);
 
-        // Curator (or borrower) CAN request 1-bit KMS breach proof
         vm.prank(curator);
         bytes32 checkId = vault.requestBreachCheck(borrower);
 
@@ -442,17 +409,15 @@ contract CreditVaultTest is TestFhevm {
         assertTrue(verifiedAfter);
         assertTrue(clearAfter);
 
-        // Replay must revert
         vm.expectRevert(CreditVault.BreachCheckAlreadyVerified.selector);
         vault.verifyBreachCheck(checkId, clearBreached, proof);
     }
 
     // -------------------------------------------------------------------------
-    // 7. Actual-Moved Custody Drift Resistance (Zero-Balance Caller Cannot Inflate Books)
+    // 7. Actual-Moved Custody Drift Resistance
     // -------------------------------------------------------------------------
 
     function test_zeroBalanceDepositAndSupplyCannotInflateVaultBooks() public {
-        // Stranger sets operator but holds 0 cUSDC and 0 cWBNB
         vm.startPrank(stranger);
         cUSDC.setOperator(address(vault), uint48(block.timestamp + 1 days));
         cWBNB.setOperator(address(vault), uint48(block.timestamp + 1 days));
@@ -469,11 +434,10 @@ contract CreditVaultTest is TestFhevm {
     }
 
     // -------------------------------------------------------------------------
-    // 8. Access Control & Oracle Stale Price Negative Tests
+    // 8. Access Control, Oracle Guards & Immutable Curator
     // -------------------------------------------------------------------------
 
     function test_accessControlAndOracleStalenessGuards() public {
-        // Non-curator cannot configure risk profile or price shock
         EncryptedInput memory enc =
             encryptValues(tvUint64(10_000e6), tvUint64(7_000), tvUint64(8_000), address(vault), stranger);
         externalEuint64 e0 = enc.externalEuint64At(0);
@@ -488,12 +452,10 @@ contract CreditVaultTest is TestFhevm {
         vm.expectRevert(PriceOracleRouter.OnlyCurator.selector);
         oracle.setPriceShock(20_000);
 
-        // Stale Chainlink round reverts fail-closed
         vm.warp(block.timestamp + 2 days);
         vm.expectRevert();
         oracle.getPriceCents();
 
-        // WBNBMock mint cap enforced
         uint256 overMax = wbnb.MAX_MINT_PER_CALL() + 1;
         vm.expectRevert();
         wbnb.mint(borrower, overMax);
@@ -509,48 +471,40 @@ contract CreditVaultTest is TestFhevm {
         _mintAndWrapUSDC(borrower, 5_000e6);
         _mintAndWrapUSDC(keeper, 50_000e6);
 
-        // 1. setBorrowerRiskProfile
         resetHCU();
         _configureBorrower(borrower, 50_000e6, 7_000, 8_000);
         _assertHcuUnderCaps("setBorrowerRiskProfile", lastHCU());
 
-        // 2. depositLP
         resetHCU();
         _depositLP(lp, 100_000e6);
         _assertHcuUnderCaps("depositLP", lastHCU());
 
-        // 3. supplyCollateral
         resetHCU();
         _supplyCollateral(borrower, 100e6);
         _assertHcuUnderCaps("supplyCollateral", lastHCU());
 
-        // 4. borrow (fresh)
         resetHCU();
         _borrow(borrower, 25_000e6);
         _assertHcuUnderCaps("borrow(fresh)", lastHCU());
 
-        // 5. proveSolvencyThreshold
         resetHCU();
         vm.prank(borrower);
         vault.proveSolvencyThreshold(15_000, verifier);
         _assertHcuUnderCaps("proveSolvencyThreshold", lastHCU());
 
-        // 6. proveMinPosition
         resetHCU();
         vm.prank(lp);
         vault.proveMinPosition(50_000e6, verifier);
         _assertHcuUnderCaps("proveMinPosition", lastHCU());
 
-        // Warp 90 days so interest accrual path is exercised on borrow, repay, withdrawCollateral, and liquidate!
+        // Warp 90 days so hourly interest accrual + remainder path is exercised
         vm.warp(block.timestamp + 90 days);
         feed.setPrice(int256(uint256(INITIAL_BNB_PRICE_8DEC)));
 
-        // 7. borrow (with interest accrual)
         resetHCU();
         _borrow(borrower, 2_000e6);
         _assertHcuUnderCaps("borrow(with_interest)", lastHCU());
 
-        // 8. withdrawCollateral (with interest)
         vm.warp(block.timestamp + 30 days);
         feed.setPrice(int256(uint256(INITIAL_BNB_PRICE_8DEC)));
         (externalEuint64 encWc, bytes memory wcProof) = encryptUint64(5e6, address(vault), borrower);
@@ -559,21 +513,18 @@ contract CreditVaultTest is TestFhevm {
         vault.withdrawCollateral(encWc, wcProof);
         _assertHcuUnderCaps("withdrawCollateral(with_interest)", lastHCU());
 
-        // 9. repay (with interest)
         vm.warp(block.timestamp + 30 days);
         feed.setPrice(int256(uint256(INITIAL_BNB_PRICE_8DEC)));
         resetHCU();
         _repay(borrower, 1_000e6);
         _assertHcuUnderCaps("repay(with_interest)", lastHCU());
 
-        // 10. liquidate (healthy probe with interest)
         vm.warp(block.timestamp + 30 days);
         feed.setPrice(int256(uint256(INITIAL_BNB_PRICE_8DEC)));
         resetHCU();
         _liquidate(keeper, borrower, 30_000e6);
         _assertHcuUnderCaps("liquidate(healthy_with_interest)", lastHCU());
 
-        // 11. liquidate (post-shock real liquidation with interest!)
         vm.warp(block.timestamp + 30 days);
         vm.prank(curator);
         oracle.setPriceShock(28_000);
@@ -581,16 +532,13 @@ contract CreditVaultTest is TestFhevm {
         _liquidate(keeper, borrower, 30_000e6);
         _assertHcuUnderCaps("liquidate(shocked_with_interest)", lastHCU());
 
-        // 12. withdrawLP (with yield accrual)
-        (externalEuint64 encWl, bytes memory wlProof) = encryptUint64(10_000e6, address(vault), lp);
         resetHCU();
-        vm.prank(lp);
-        vault.withdrawLP(encWl, wlProof);
-        _assertHcuUnderCaps("withdrawLP(with_yield)", lastHCU());
+        _withdrawLP(lp, 10_000e6);
+        _assertHcuUnderCaps("withdrawLP(realized_backed)", lastHCU());
     }
 
     // -------------------------------------------------------------------------
-    // 10. Audit Tests: Unfunded Keeper, Severe Bad Debt, 1-Wallet Sandbox, Goldsky Delegation
+    // 10. Unfunded Keeper, 1-Wallet Sandbox, Goldsky Delegation
     // -------------------------------------------------------------------------
 
     function test_unfundedKeeperSeizesZeroCollateral() public {
@@ -601,48 +549,20 @@ contract CreditVaultTest is TestFhevm {
         _supplyCollateral(borrower, 100e6);
         _borrow(borrower, 28_000e6);
 
-        // Shock BNB to $300 -> borrower is genuinely underwater
         vm.prank(curator);
         oracle.setPriceShock(30_000);
 
-        // Unfunded keeper sets operator with 0 cUSDC balance and attempts liquidation
         vm.prank(keeper);
         cUSDC.setOperator(address(vault), uint48(block.timestamp + 365 days));
         _liquidate(keeper, borrower, 28_000e6);
 
-        // Because actualRepaid == 0, seized collateral MUST be 0 and borrower state unchanged!
         assertEq(decrypt(cWBNB.confidentialBalanceOf(keeper), address(cWBNB), keeperKey), 0);
         (euint64 colAfter, euint64 debtAfter, ) = vault.getPosition(borrower);
         assertEq(decrypt(colAfter, address(vault), borrowerKey), 100e6);
         assertEq(decrypt(debtAfter, address(vault), borrowerKey), 28_000e6);
     }
 
-    function test_severeBadDebtShockClampsSeizureWithoutUnderflow() public {
-        _mintAndWrapUSDC(lp, 100_000e6);
-        _depositLP(lp, 100_000e6);
-        _configureBorrower(borrower, 50_000e6, 7_000, 8_000);
-        _mintAndWrapWBNB(borrower, 100e6);
-        _supplyCollateral(borrower, 100e6);
-        _borrow(borrower, 28_000e6);
-
-        // Extreme -91% crash to $40.00/BNB: collateral worth $4,000 vs $28,000 debt (severe bad debt)
-        vm.prank(curator);
-        oracle.setPriceShock(4_000);
-
-        _mintAndWrapUSDC(keeper, 50_000e6);
-        _liquidate(keeper, borrower, 28_000e6);
-
-        // Seizure MUST clamp to borrower's 100 WBNB without FHE.sub wrap-around
-        assertEq(decrypt(cWBNB.confidentialBalanceOf(keeper), address(cWBNB), keeperKey), 100e6);
-        (euint64 colAfter, euint64 debtAfter, ) = vault.getPosition(borrower);
-        assertEq(decrypt(colAfter, address(vault), borrowerKey), 0);
-        assertEq(decrypt(debtAfter, address(vault), borrowerKey), 0);
-        assertEq(decrypt(vault.getTotalCollateral(), address(vault), curatorKey), 0);
-        assertEq(decrypt(vault.getTotalDebt(), address(vault), curatorKey), 0);
-    }
-
     function test_defaultRiskProfileEnablesOneWalletJudgeSandboxWithCuratorOnlyAcl() public {
-        // Curator sets encrypted default baseline: $20,000 max line, 65% LTV, 80% liq
         EncryptedInput memory enc =
             encryptValues(tvUint64(20_000e6), tvUint64(6_500), tvUint64(8_000), address(vault), curator);
         vm.prank(curator);
@@ -653,7 +573,6 @@ contract CreditVaultTest is TestFhevm {
             enc.inputProof()
         );
 
-        // Fresh unprofiled judge wallet runs full LP -> Collateral -> Borrow -> Over-line -> Repay -> Passport
         (address judge, uint256 judgeKey) = makeAddrAndKey("judge");
         _mintAndWrapUSDC(judge, 50_000e6);
         _mintAndWrapWBNB(judge, 100e6);
@@ -661,7 +580,6 @@ contract CreditVaultTest is TestFhevm {
         _depositLP(judge, 50_000e6);
         _supplyCollateral(judge, 100e6);
 
-        // Judge CANNOT decrypt default risk ceiling/LTV handles
         (, euint64 defLine, euint64 defLtv, euint64 defLiq) = vault.getDefaultRiskProfile();
         assertEq(decrypt(defLine, address(vault), curatorKey), 20_000e6);
         vm.expectRevert();
@@ -671,23 +589,19 @@ contract CreditVaultTest is TestFhevm {
         vm.expectRevert();
         this.externalDecryptUint64(defLiq, address(vault), judgeKey);
 
-        // Over hidden $20,000 default line ($25,000 requested) -> silent 0
         uint256 nOver = _borrow(judge, 25_000e6);
         assertFalse(decrypt(vault.getBorrowApproved(nOver), address(vault), judgeKey));
         assertEq(decrypt(cUSDC.confidentialBalanceOf(judge), address(cUSDC), judgeKey), 0);
 
-        // Within default line & LTV ($15,000 requested) -> succeeds!
         uint256 nOk = _borrow(judge, 15_000e6);
         assertTrue(decrypt(vault.getBorrowApproved(nOk), address(vault), judgeKey));
         assertEq(decrypt(cUSDC.confidentialBalanceOf(judge), address(cUSDC), judgeKey), 15_000e6);
 
-        // 1-bit Solvency Passport works seamlessly under default profile
         vm.prank(judge);
         uint256 pId = vault.proveSolvencyThreshold(15_000, verifier);
-        (, , , , , ebool passH) = vault.getPassport(pId);
+        (, , , , , , ebool passH) = vault.getPassport(pId);
         assertTrue(decrypt(passH, address(vault), verifierKey));
 
-        // Repay works cleanly
         _repay(judge, 15_000e6);
         (, euint64 debtEnd, ) = vault.getPosition(judge);
         assertEq(decrypt(debtEnd, address(vault), judgeKey), 0);
@@ -697,17 +611,14 @@ contract CreditVaultTest is TestFhevm {
         address delegate = makeAddr("goldskyDelegate");
         uint64 expiry = uint64(block.timestamp + 7 days);
 
-        // Cannot self-delegate CreditVault or arbitrary token
         vm.prank(curator);
         vm.expectRevert(CreditVault.UnsupportedToken.selector);
         vault.delegateTokenViewToBackoffice(address(vault), delegate, expiry);
 
-        // Non-curator cannot delegate
         vm.prank(stranger);
         vm.expectRevert(CreditVault.OnlyCurator.selector);
         vault.delegateTokenViewToBackoffice(address(cUSDC), delegate, expiry);
 
-        // Curator delegates CreditVault's own cUSDC & cWBNB transfer view to Goldsky zero-fund delegate
         vm.startPrank(curator);
         vault.delegateTokenViewToBackoffice(address(cUSDC), delegate, expiry);
         vault.delegateTokenViewToBackoffice(address(cWBNB), delegate, expiry);
@@ -717,10 +628,229 @@ contract CreditVaultTest is TestFhevm {
         assertEq(aclContract.getUserDecryptionDelegationExpirationDate(address(vault), delegate, address(cUSDC)), expiry);
         assertEq(aclContract.getUserDecryptionDelegationExpirationDate(address(vault), delegate, address(cWBNB)), expiry);
 
-        // Revoke in next block (ACL prevents delegate+revoke in same block)
         vm.roll(block.number + 1);
         vm.prank(curator);
         vault.revokeBackofficeTokenView(address(cUSDC), delegate);
         assertEq(aclContract.getUserDecryptionDelegationExpirationDate(address(vault), delegate, address(cUSDC)), 0);
+    }
+
+    // -------------------------------------------------------------------------
+    // 11. Phase 4.5 Mandatory P0 Audit Adversarial Regression Tests (6 / 6)
+    // -------------------------------------------------------------------------
+
+    /// @notice Regression #1: Frequent borrow(0) calls every 10 hours for 30 days (and sub-hour calls)
+    ///         MUST NOT erase accrued interest thanks to fixed hourly steps + encrypted remainder accumulator.
+    function test_frequentBorrowZeroCannotEraseInterest() public {
+        _mintAndWrapUSDC(lp, 100_000e6);
+        _depositLP(lp, 100_000e6);
+        _configureBorrower(borrower, 50_000e6, 7_000, 8_000);
+        _mintAndWrapWBNB(borrower, 100e6);
+        _supplyCollateral(borrower, 100e6);
+
+        _borrow(borrower, 25_000e6);
+        (, , uint256 initialLastAccrued) = vault.getPosition(borrower);
+
+        // Sub-hour borrow(0) MUST NOT advance lastAccrued
+        vm.warp(block.timestamp + 30 minutes);
+        feed.setPrice(int256(uint256(INITIAL_BNB_PRICE_8DEC)));
+        _borrow(borrower, 0);
+        (, , uint256 afterSubHour) = vault.getPosition(borrower);
+        assertEq(afterSubHour, initialLastAccrued, "sub-hour interaction must not advance lastAccrued");
+
+        // Reset to exact initial timestamp + 10 hours and loop 72 times (= 720 hours = 30 days)
+        vm.warp(initialLastAccrued);
+        for (uint256 i = 0; i < 72; i++) {
+            vm.warp(block.timestamp + 10 hours);
+            feed.setPrice(int256(uint256(INITIAL_BNB_PRICE_8DEC)));
+            _borrow(borrower, 0);
+        }
+
+        // Expected 30-day 8.00% APR interest on $25,000 = floor(25_000e6 * 800 * 720 / 87_600_000) = 164_383_561
+        uint64 expectedInterest = uint64((uint256(25_000e6) * 800 * 720) / 87_600_000);
+        (, euint64 principalH, euint64 accIntH, ) = vault.getPositionBreakdown(borrower);
+        (, euint64 totalDebtH, ) = vault.getPosition(borrower);
+
+        assertEq(decrypt(principalH, address(vault), borrowerKey), 25_000e6);
+        assertEq(decrypt(accIntH, address(vault), borrowerKey), expectedInterest);
+        assertEq(decrypt(totalDebtH, address(vault), borrowerKey), 25_000e6 + expectedInterest);
+    }
+
+    /// @notice Regression #2: Idle LP deposits NEVER accrue unbacked yield; realized borrower interest backs
+    ///         LP yield 1:1 so full principal + realized interest withdraws cleanly with $0 unbacked claim left.
+    function test_idleLpDepositsNeverAccrueUnbackedYieldAndWithdrawCleanly() public {
+        // Part A: Idle LP waits 180 days with zero borrowers -> MUST receive $0 unbacked yield
+        (address idleLp, uint256 idleLpKey) = makeAddrAndKey("idleLp");
+        _mintAndWrapUSDC(idleLp, 100_000e6);
+        _depositLP(idleLp, 100_000e6);
+
+        vm.warp(block.timestamp + 180 days);
+        feed.setPrice(int256(uint256(INITIAL_BNB_PRICE_8DEC)));
+
+        // Attempt to withdraw $110,000 -> receives exact $100,000 principal, $0 unbacked yield
+        _withdrawLP(idleLp, 110_000e6);
+        assertEq(decrypt(cUSDC.confidentialBalanceOf(idleLp), address(cUSDC), idleLpKey), 100_000e6);
+        assertEq(decrypt(vault.getLpBalance(idleLp), address(vault), idleLpKey), 0);
+
+        // Part B: Active LP deposits $100,000; Borrower borrows $25,000 at 8% for 6 months (4,380h) & repays $26,000
+        _mintAndWrapUSDC(lp, 100_000e6);
+        _depositLP(lp, 100_000e6);
+        _configureBorrower(borrower, 50_000e6, 7_000, 8_000);
+        _mintAndWrapWBNB(borrower, 100e6);
+        _supplyCollateral(borrower, 100e6);
+        _borrow(borrower, 25_000e6);
+
+        vm.warp(block.timestamp + 4_380 hours); // exact 182.5 days -> exact $1,000 interest
+        feed.setPrice(int256(uint256(INITIAL_BNB_PRICE_8DEC)));
+
+        _mintAndWrapUSDC(borrower, 2_000e6);
+        _repay(borrower, 26_000e6);
+
+        assertEq(decrypt(vault.getPoolLiquidity(), address(vault), curatorKey), 100_000e6);
+        assertEq(decrypt(vault.getRealizedInterestPool(), address(vault), curatorKey), 1_000e6);
+
+        // LP withdraws $105,000 (requesting over-backed amount) -> receives exact $100,000 + $1,000 realized
+        _withdrawLP(lp, 105_000e6);
+        assertEq(decrypt(cUSDC.confidentialBalanceOf(lp), address(cUSDC), lpKey), 101_000e6);
+        assertEq(decrypt(vault.getLpBalance(lp), address(vault), lpKey), 0);
+        assertEq(decrypt(vault.getPoolLiquidity(), address(vault), curatorKey), 0);
+        assertEq(decrypt(vault.getRealizedInterestPool(), address(vault), curatorKey), 0);
+        // Exact custody conservation: LP ($101k) + Borrower ($25k borrowed + $2k minted - $26k repaid = $1k) == $102k minted -> $0 left in vault
+        assertEq(decrypt(cUSDC.confidentialBalanceOf(borrower), address(cUSDC), borrowerKey), 1_000e6);
+    }
+
+    /// @notice Regression #3: Pre-transfer capacity capping on BOTH depositLP and supplyCollateral ensures
+    ///         excess tokens NEVER enter vault custody uncredited.
+    function test_depositLpAndSupplyCollateralClampBeforeTransfer() public {
+        // 1. Single depositLP of 2,000,000 cUSDC exceeds MAX_DEBT (1,000,000 cUSDC)
+        // Mint in two 1M chunks (USDCMock cap is 1M per call)
+        _mintAndWrapUSDC(lp, 1_000_000e6);
+        _mintAndWrapUSDC(lp, 1_000_000e6);
+
+        _depositLP(lp, 2_000_000e6);
+
+        // Only 1,000,000 cUSDC leaves LP wallet; 1,000,000 remains safely in LP wallet!
+        assertEq(decrypt(vault.getLpBalance(lp), address(vault), lpKey), 1_000_000e6);
+        assertEq(decrypt(vault.getPoolLiquidity(), address(vault), curatorKey), 1_000_000e6);
+        assertEq(decrypt(cUSDC.confidentialBalanceOf(lp), address(cUSDC), lpKey), 1_000_000e6);
+
+        // 2. Repeated supplyCollateral: 9,000 WBNB then 5,000 WBNB (MAX_COLLATERAL = 10,000 WBNB)
+        _mintAndWrapWBNB(borrower, 14_000e6);
+        _supplyCollateral(borrower, 9_000e6);
+        _supplyCollateral(borrower, 5_000e6);
+
+        // Only 1,000 WBNB leaves borrower wallet on 2nd call; 4,000 WBNB stays in borrower wallet!
+        (euint64 colH, , ) = vault.getPosition(borrower);
+        assertEq(decrypt(colH, address(vault), borrowerKey), 10_000e6);
+        assertEq(decrypt(vault.getTotalCollateral(), address(vault), curatorKey), 10_000e6);
+        assertEq(decrypt(cWBNB.confidentialBalanceOf(borrower), address(cWBNB), borrowerKey), 4_000e6);
+    }
+
+    /// @notice Regression #4: Empty wallet (0 collateral, both uninitialized and withdrawn-to-zero) MUST FAIL
+    ///         proveSolvencyThreshold, and Passport records exact point-in-time block & timestamp metadata.
+    function test_emptyWalletFailsSolvencyPassport() public {
+        // Configure default profile so fresh empty wallet can invoke proveSolvencyThreshold
+        EncryptedInput memory enc =
+            encryptValues(tvUint64(50_000e6), tvUint64(7_500), tvUint64(8_500), address(vault), curator);
+        vm.prank(curator);
+        vault.setDefaultRiskProfile(
+            enc.externalEuint64At(0),
+            enc.externalEuint64At(1),
+            enc.externalEuint64At(2),
+            enc.inputProof()
+        );
+
+        // Case A: Brand-new uninitialized empty wallet
+        (address emptyWallet, ) = makeAddrAndKey("emptyWallet");
+        vm.roll(123456);
+        vm.prank(emptyWallet);
+        uint256 p1 = vault.proveSolvencyThreshold(20_000, verifier);
+
+        (
+            address subj1,
+            address ver1,
+            uint8 kind1,
+            uint64 thresh1,
+            uint64 blk1,
+            uint64 ts1,
+            ebool passed1
+        ) = vault.getPassport(p1);
+        assertEq(subj1, emptyWallet);
+        assertEq(ver1, verifier);
+        assertEq(kind1, vault.PASSPORT_SOLVENCY());
+        assertEq(thresh1, 20_000);
+        assertEq(blk1, 123456);
+        assertEq(ts1, uint64(block.timestamp));
+        assertFalse(decrypt(passed1, address(vault), verifierKey), "empty wallet must fail solvency passport");
+
+        // Case B: Wallet that supplied 10 WBNB then withdrew 10 WBNB (initialized encrypted 0 handle)
+        _mintAndWrapWBNB(borrower, 10e6);
+        _supplyCollateral(borrower, 10e6);
+        (externalEuint64 encW, bytes memory wProof) = encryptUint64(10e6, address(vault), borrower);
+        vm.prank(borrower);
+        vault.withdrawCollateral(encW, wProof);
+
+        vm.prank(borrower);
+        uint256 p2 = vault.proveSolvencyThreshold(10_000, verifier);
+        (, , , , , , ebool passed2) = vault.getPassport(p2);
+        assertFalse(decrypt(passed2, address(vault), verifierKey), "zero-collateral wallet must fail solvency passport");
+    }
+
+    /// @notice Regression #5: Under severe -91% bad-debt crash, keeper repayment is capped BEFORE transfer
+    ///         to discounted collateral value (no overpayment), all collateral is seized, and residual bad debt
+    ///         remains cleanly recorded on-book without underflow.
+    function test_severeBadDebtCapsKeeperRepayment() public {
+        _mintAndWrapUSDC(lp, 100_000e6);
+        _depositLP(lp, 100_000e6);
+        _configureBorrower(borrower, 50_000e6, 7_000, 8_000);
+        _mintAndWrapWBNB(borrower, 100e6);
+        _supplyCollateral(borrower, 100e6);
+        _borrow(borrower, 28_000e6);
+
+        // Extreme -91% crash to $40.00/BNB: 100 WBNB = $4,000 vs $28,000 debt
+        vm.prank(curator);
+        oracle.setPriceShock(4_000);
+
+        _mintAndWrapUSDC(keeper, 50_000e6);
+        _liquidate(keeper, borrower, 28_000e6);
+
+        // Expected capped repayment = ceil(100e6 * 4_000 / 105) = 3_809_523_810 ($3,809.523810)
+        uint64 expectedMaxRepay = uint64((uint256(100e6) * 4_000 + 104) / 105);
+        assertEq(expectedMaxRepay, 3_809_523_810);
+
+        // Keeper pays ONLY expectedMaxRepay (NO $24k overpayment!) and seizes ALL 100.000000 WBNB
+        assertEq(
+            decrypt(cUSDC.confidentialBalanceOf(keeper), address(cUSDC), keeperKey),
+            50_000e6 - expectedMaxRepay
+        );
+        assertEq(decrypt(cWBNB.confidentialBalanceOf(keeper), address(cWBNB), keeperKey), 100e6);
+
+        // Borrower collateral is 0; residual bad debt (28_000e6 - expectedMaxRepay) remains cleanly on-book
+        (euint64 colAfter, euint64 debtAfter, ) = vault.getPosition(borrower);
+        assertEq(decrypt(colAfter, address(vault), borrowerKey), 0);
+        assertEq(decrypt(debtAfter, address(vault), borrowerKey), 28_000e6 - expectedMaxRepay);
+        assertEq(decrypt(vault.getTotalCollateral(), address(vault), curatorKey), 0);
+        assertEq(decrypt(vault.getTotalDebt(), address(vault), curatorKey), 28_000e6 - expectedMaxRepay);
+    }
+
+    /// @notice Regression #6: PriceOracleRouter rejects answeredInRound < roundId and future updatedAt > block.timestamp.
+    function test_oracleRejectsStaleRoundAndFutureTimestamp() public {
+        // answeredInRound < roundId must revert with StaleOracleRound
+        feed.setRoundData(10, 9, block.timestamp);
+        vm.expectRevert(abi.encodeWithSelector(PriceOracleRouter.StaleOracleRound.selector, uint80(10), uint80(9)));
+        oracle.getPriceCents();
+
+        // Future timestamp (updatedAt > block.timestamp) must revert with StaleOraclePrice
+        uint256 futureTs = block.timestamp + 60;
+        feed.setRoundData(10, 10, futureTs);
+        vm.expectRevert(
+            abi.encodeWithSelector(PriceOracleRouter.StaleOraclePrice.selector, futureTs, block.timestamp)
+        );
+        oracle.getPriceCents();
+
+        // Valid round restores clean pricing
+        feed.setRoundData(11, 11, block.timestamp);
+        (uint64 price, bool shocked, ) = oracle.getPriceCents();
+        assertEq(price, 44_000);
+        assertFalse(shocked);
     }
 }

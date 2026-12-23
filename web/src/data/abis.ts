@@ -137,10 +137,10 @@ export const CREDIT_VAULT_ABI = [
   },
   {
     type: "function",
-    name: "lpYieldAprBps",
+    name: "getRealizedInterestPool",
     stateMutability: "view",
     inputs: [],
-    outputs: [{ name: "", type: "uint64" }],
+    outputs: [{ name: "", type: "bytes32" }],
   },
   {
     type: "function",
@@ -257,7 +257,8 @@ export const CREDIT_VAULT_ABI = [
       { name: "verifier", type: "address" },
       { name: "kind", type: "uint8" },
       { name: "threshold", type: "uint64" },
-      { name: "issuedAt", type: "uint256" },
+      { name: "issuedAtBlock", type: "uint64" },
+      { name: "issuedAtTimestamp", type: "uint64" },
       { name: "passed", type: "bytes32" },
     ],
   },
@@ -415,6 +416,8 @@ export const CREDIT_VAULT_ABI = [
       { name: "verifier", type: "address", indexed: true },
       { name: "kind", type: "uint8", indexed: false },
       { name: "threshold", type: "uint64", indexed: false },
+      { name: "issuedAtBlock", type: "uint64", indexed: false },
+      { name: "issuedAtTimestamp", type: "uint64", indexed: false },
     ],
   },
 ] as const;

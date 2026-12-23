@@ -12,36 +12,36 @@ const STEPS = [
   {
     num: "01",
     title: "Institutional LPs Supply Real cUSDCMock",
-    body: "Liquidity providers wrap USDCMock into Zama's canonical ERC-7984 cUSDCMock and deposit into CreditVault. Pool liquidity and LP shares are credited strictly by the actual transferred ciphertext handle.",
-    proofLabel: "TX #13 · LP Deposit ($25,000 cUSDC)",
-    txHash: "0x0f697c820e76f97e1438256ee93dd1cd5eccea626116089303c5aa19da1c9d1b",
-    badge: "Real ERC-7984",
+    body: "Liquidity providers wrap USDCMock into Zama's canonical ERC-7984 cUSDCMock and deposit into CreditVault with pre-transfer capacity capping. LP yield is strictly backed by realized borrower interest—idle deposits never mint unbacked yield.",
+    proofLabel: "TX #8 · LP Deposit ($25,000 cUSDC)",
+    txHash: "0x3985e6ed3d2fa63b4594c75867c2d901da027d2ee26af9fc8d6fbfb5369fb31c",
+    badge: "Realized-Yield Custody",
     badgeVariant: "emerald" as const,
   },
   {
     num: "02",
     title: "Oblivious Credit Underwriting",
-    body: "A Risk Curator sets encrypted credit ceilings, max LTV, and liquidation thresholds under curator-only ACL. Borrowers draw credit against encrypted cWBNBMock collateral without ever seeing their hidden ceiling—over-limit draws settle 0 silently.",
-    proofLabel: "TX #28 · Over-Ceiling Draw -> Silent 0",
-    txHash: "0xd35773854364adb6020d8a7ebdf40e61dd3d93f81db3d658463cb53eb1cf8547",
+    body: "An immutable Risk Curator sets encrypted credit ceilings, max LTV, and liquidation thresholds under curator-only ACL. Borrowers draw credit against encrypted cWBNBMock collateral while over-limit draws settle 0 silently without reverting.",
+    proofLabel: "TX #25 · Over-Ceiling Draw -> Silent 0",
+    txHash: "0xcb56b63e09c29e7dc8bfee69460f91355704b89acac75486534e24f125f6d7b5",
     badge: "ACL Denied on Ceiling",
     badgeVariant: "crimson" as const,
   },
   {
     num: "03",
     title: "Zero-Revert Anti-Liquidation-Hunting",
-    body: "When hunters probe a healthy borrower, liquidate() evaluates solvency inside FHE and settles 0 cUSDC repaid and 0 cWBNB seized with no revert leak. Only genuinely underwater positions settle atomically with a 5% keeper bonus.",
-    proofLabel: "TX #33 · Healthy Probe (1,799,915 gas, 0 seized)",
+    body: "No public liquidation price or position sizes exist on-chain. Healthy liquidation probes execute inside FHE and silently settle 0 repaid / 0 seized with no revert; underwater positions settle atomically with a bad-debt repayment cap protecting keepers from overpayment.",
+    proofLabel: "TX #31 · Healthy Probe (2,195,631 gas, 0 seized)",
     txHash: DEPLOYMENTS.liquidationComparison.healthyProbeSilentZero.txHash,
     badge: "Silent Zero Settlement",
     badgeVariant: "crimson" as const,
   },
   {
     num: "04",
-    title: "1-Bit Passports & Delegated Reconciliation",
-    body: "Borrowers and LPs mint isolated 1-bit ebool Solvency or Position Passports for counterparties—proving standing without exposing balances—while optional IACL delegation powers Goldsky back-office accounting.",
-    proofLabel: "TX #21 · Solvency Passport #2 (>= 1.50x)",
-    txHash: "0xaea0cb56fb6e57e9bafae111b21773291db65b90f585922389b295f6d07e645e",
+    title: "Point-in-Time 1-Bit Passports & Reconciliation",
+    body: "Borrowers and LPs mint isolated point-in-time 1-bit ebool Passports (with nonzero collateral guard and block/timestamp metadata), while optional IACL delegation configures Goldsky zama.decrypted_transfers reconciliation.",
+    proofLabel: "TX #16 · Solvency Passport #2 (>= 1.50x)",
+    txHash: "0x32d4028516ea6f93b855681c0a6131ed2050df13fedbbc2a11fa1a6921847650",
     badge: "1-Bit Selective Disclosure",
     badgeVariant: "emerald" as const,
   },
@@ -139,7 +139,7 @@ export default function HomePage() {
             href="/proof"
             className="inline-flex items-center gap-1 font-mono text-xs text-[#111110] hover:underline"
           >
-            View all 38 verified receipts
+            View all 36 verified v2 receipts
             <ArrowRight className="h-3.5 w-3.5" />
           </Link>
         </div>
@@ -186,7 +186,7 @@ export default function HomePage() {
           </div>
           <p className="text-xs text-[#57534E]">
             Use one MetaMask wallet on <span className="font-mono">/app</span> (default $50k / 75% /
-            85% sandbox profile pre-configured) or audit all 38 seeded Chain 97 transactions on{" "}
+            85% sandbox profile pre-configured) or audit all 36 seeded v2 Chain 97 transactions on{" "}
             <span className="font-mono">/proof</span> without connecting a wallet.
           </p>
         </div>

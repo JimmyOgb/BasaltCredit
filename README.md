@@ -2,27 +2,27 @@
 
 **Institutional credit without public liquidation cliffs.**
 
-Confidential private credit and anti-liquidation-hunting yield vault deployed live on **BNB Smart Chain Testnet (`Chain ID: 97`)**, powered by **Zama FHEVM** (`@fhevm/solidity@0.14.9` / `ZamaBscConfig`), dual real **ERC-7984** confidential token custody (`cUSDCMock` + `cWBNBMock`), live **Chainlink BNB/USD** pricing, and **Goldsky `zama.decrypted_transfers`** back-office reconciliation.
+Confidential private credit and anti-liquidation-hunting yield vault (**v2**, P0 audit-remediated) deployed live on **BNB Smart Chain Testnet (`Chain ID: 97`)**, powered by **Zama FHEVM** (`@fhevm/solidity@0.14.9` / `ZamaBscConfig`), dual real **ERC-7984** confidential token custody (`cUSDCMock` + `cWBNBMock`), live **Chainlink BNB/USD** pricing, and a deployment-ready **Goldsky `zama.decrypted_transfers`** back-office pack.
 
-| Metric / Link | Verified Value |
+| Metric / Link | Verified Value (v2) |
 | :--- | :--- |
 | **Live Production App** | [https://basalt-ten.vercel.app](https://basalt-ten.vercel.app) (`/` · `/app` · `/proof`) |
 | **Demo Video (3 min)** | `[TO VERIFY: 3-minute narrated demo video URL — recording slot reserved]` |
 | **Target Network & Track** | BNB Smart Chain Testnet (`Chain ID: 97`) · BNB Privacy Hackathon — Zama Track (Mainnet Season 6) |
-| **Core Vault Contract** | [`0x5831aecFFf602ED9f711F54AA681f2f30982D1Fb`](https://testnet.bscscan.com/address/0x5831aecFFf602ED9f711F54AA681f2f30982D1Fb) · [Sourcify v2 `exact_match`](https://repo.sourcify.dev/97/0x5831aecFFf602ED9f711F54AA681f2f30982D1Fb) |
-| **Verification Receipts** | Foundry `14/14` passing · `fhevm-lint` `0` errors · `38` live Chain 97 seeded txs · `6/6` live KMS `ACL Denied` proofs |
+| **Core Vault Contract (v2)** | [`0x14FCc69FD5d591D198311197221a1B2BeF3593FE`](https://testnet.bscscan.com/address/0x14FCc69FD5d591D198311197221a1B2BeF3593FE) · [Sourcify v2 `exact_match`](https://repo.sourcify.dev/97/0x14FCc69FD5d591D198311197221a1B2BeF3593FE) |
+| **Verification Receipts** | Plain `forge test` (`isolate = true`): **`19/19` passing** · `fhevm-lint`: **`0` errors** · **`36`** live v2 Chain 97 seeded txs · **`6/6`** live KMS `ACL Denied` proofs |
 
 ---
 
 ## 1. Problem & Why FHE Is Essential
 
-Public on-chain lending pools force every participant to broadcast their balance sheet in plaintext: institutional LPs leak treasury size on deposit, and borrowers expose exact collateral quantities, debt balances, and liquidation trigger prices on BscScan. Predatory MEV desks exploit those visible cliffs by pushing thin liquidity into known liquidation bands before a borrower can rebalance.
+Public on-chain lending pools broadcast every borrower's collateral size, debt balance, and exact liquidation trigger price in plaintext on BscScan, while institutional LPs leak treasury size on deposit. Predatory MEV desks exploit visible liquidation cliffs by pushing thin liquidity into known liquidation bands before borrowers can rebalance.
 
-**BasaltCredit** enforces BNB Chain's *"Public Settlement, Private Books"* model using Zama FHEVM—and stops working if any core FHE primitive is stripped out:
+**BasaltCredit** enforces BNB Chain's *"Public Settlement, Private Books"* model with **no public liquidation price or position sizes on-chain**—and stops working if any core FHE primitive is stripped out:
 
-1. **Split-Role Oblivious Underwriting:** A Risk Curator encrypts per-borrower `maxCreditLine`, `maxLtvBps`, and `liqThresholdBps` under curator-only ACL. Borrowers draw credit without ever decrypting their hidden underwriting ceiling—over-limit draws settle `0` silently without reverting.
-2. **Branchless Anti-Liquidation-Hunting (`FHE.select`):** Keepers can call `liquidate()` against any borrower without learning whether the position is near a cliff. Healthy probes execute the full encrypted solvency path and silently settle `0` repaid / `0` seized with **zero revert side-channel**. Only genuinely underwater positions atomically pull `cUSDCMock` and seize `cWBNBMock`.
-3. **1-Bit Selective-Disclosure Passports (`FHE.ge` -> isolated `ebool`):** Borrowers and LPs prove solvency (`>= minHealthBps`) or minimum LP standing (`>= minAmount`) to external verifiers via a single isolated 1-bit `ebool` handle while underlying collateral, debt, and deposit balances remain strictly `ACL Denied`.
+1. **Split-Role Oblivious Underwriting:** An immutable Risk Curator encrypts per-borrower `maxCreditLine`, `maxLtvBps`, and `liqThresholdBps` under curator-only ACL. Borrowers draw credit against encrypted collateral while over-limit draws settle `0` silently without reverting.
+2. **Branchless Anti-Liquidation-Hunting (`FHE.select`):** Healthy liquidation probes execute inside FHE and silently settle `0` repaid / `0` seized with **zero revert side-channel**. Only genuinely underwater positions settle atomically in real ERC-7984 tokens, with bad-debt keeper repayment capping preventing overpayment on severe crashes.
+3. **Point-in-Time 1-Bit Selective-Disclosure Passports (`FHE.ge` -> isolated `ebool`):** Borrowers and LPs mint isolated 1-bit `ebool` attestations (requiring nonzero collateral for solvency passports and recording exact `issuedAtBlock` & `issuedAtTimestamp`) while underlying collateral, debt, and LP deposit balances remain strictly `ACL Denied`.
 
 ---
 
@@ -30,44 +30,46 @@ Public on-chain lending pools force every participant to broadcast their balance
 
 ### Path A — 60-Second Wallet-Free Audit (`/proof`)
 1. Open **[https://basalt-ten.vercel.app/proof](https://basalt-ten.vercel.app/proof)** (zero wallet connection required).
-2. Inspect the live Chain 97 BNB/USD oracle readout at the top (confirming `PriceOracleRouter` is live on Chainlink with `isShocked = false`).
-3. Compare **Liquidation #1 (Healthy Probe, `1,799,915` gas, `0` seized, no revert)** side-by-side against **Liquidation #2 (Post-Shock `$220`, `1,737,121` gas, `+4.772727 cWBNB` seized)** and click any tx hash to verify on BscScan Testnet.
-4. **Try to Break It (Live Chain 97 ACL Gate):** In the **Live 1-Bit Passport Verifier Console**, load **Passport #2** and click **"Probe Underlying Collateral (ACL Denied)"** (or click **"Re-Verify Live on Chain 97"** on the 6/6 Isolation Matrix). The app queries Chain 97 `ACL v0.5.0` (`0x9Adac873Ae2f737AF011f0778305Cff0B220ac36`) live via `persistAllowed(handle, account)` and confirms `false` (`NotEntitledError`).
+2. Confirm the live Chain 97 BNB/USD oracle badge reads live Chainlink pricing (`isShocked = false`).
+3. Compare **Liquidation #1 (Healthy Probe, `2,195,631` gas, `0` seized, no revert)** side-by-side against **Liquidation #2 (Post-Shock `$220`, `2,117,552` gas, `+4.772727 cWBNB` seized)** and click any tx hash to verify live on BscScan Testnet.
+4. **Try to Break It (Live Chain 97 ACL & Nonzero-Collateral Gates):**
+   - Load **Passport #3** (empty wallet with `0` collateral -> `false` at block `#150,078,744`) or **Passport #2** (Borrower1 `>= 1.50x` -> `true` at block `#150,078,734`).
+   - Click **"Probe Underlying Collateral (ACL Denied)"** or **"Re-Verify Live on Chain 97"** on the 6/6 Isolation Matrix to query Chain 97 `ACL v0.5.0` (`0x9Adac873Ae2f737AF011f0778305Cff0B220ac36`) live via `persistAllowed(handle, account)` and observe `false` (`NotEntitledError`).
 
 ### Path B — 3-Minute Live 1-Wallet Sandbox (`/app`)
 1. Open **[https://basalt-ten.vercel.app/app](https://basalt-ten.vercel.app/app)** and connect one MetaMask wallet (auto-switches/adds BSC Testnet `Chain ID 97`).
 2. Use the inline **Testnet Token & ERC-7984 Operator Prep** strip:
-   - Click **1-Click Mint + Wrap 10,000 cUSDC** (mints `USDCMock`, approves, wraps into real `cUSDCMock`, sets `CreditVault` as operator).
-   - Click **1-Click Mint + Wrap 10 cWBNB** (mints `WBNBMock`, approves, wraps into real `cWBNBMock`, sets `CreditVault` as operator).
+   - Click **1-Click Mint + Wrap 10,000 cUSDC** (mints `USDCMock`, approves, wraps into real `cUSDCMock`, sets `CreditVault` v2 as operator).
+   - Click **1-Click Mint + Wrap 10 cWBNB** (mints `WBNBMock` v2, approves, wraps into real `cWBNBMock` v2, sets `CreditVault` v2 as operator).
 3. In **LP Yield Vault**, deposit `1,000 cUSDCMock` and mint a **1-Bit LP Position Passport**.
 4. In **Borrower Credit**, supply `5 cWBNBMock` and draw `$500 cUSDCMock` (fresh wallets automatically inherit the Curator's encrypted default `$50k / 75% LTV / 85% Liq` sandbox profile).
-5. Click **"Test Silent Zero" (`$100,000` Over-Ceiling Draw)** — the transaction confirms on-chain without reverting, settles `0`, and decrypts `borrowApproved[nonce] = false`.
-6. Click **"Decrypt My Handles (KMS)"** to sign a scoped EIP-712 permit and decrypt your live balances via `https://relayer.testnet.zama.org`, then probe seeded `Borrower2` in **Keeper Liquidation Probe**.
+5. Click **"Test Silent Zero" (`$100,000` Over-Ceiling Draw)** — confirms on-chain with zero revert, settles `0`, and decrypts `borrowApproved[nonce] = false`.
+6. Click **"Decrypt My Handles (KMS)"** to sign a scoped EIP-712 permit and decrypt your balances via `https://relayer.testnet.zama.org`, then probe seeded `Borrower2` in **Keeper Liquidation Probe**.
 
 ---
 
-## 3. Live BSC Testnet (`Chain ID 97`) Deployments
+## 3. Live BSC Testnet (`Chain ID 97`) v2 Deployments
 
-All four BasaltCredit contracts are deployed on BNB Smart Chain Testnet and verified on **Sourcify v2** (`creationMatch: exact_match`, `runtimeMatch: exact_match`):
+All four BasaltCredit v2 contracts are deployed on BNB Smart Chain Testnet and verified on **Sourcify v2** (`creationMatch: exact_match`, `runtimeMatch: exact_match`):
 
-| Contract | Live Chain 97 Address | Block | Deploy Gas | Deploy Tx | Sourcify v2 |
+| Contract (v2) | Live Chain 97 Address | Block | Deploy Gas | Deploy Tx | Sourcify v2 |
 | :--- | :--- | :---: | :---: | :--- | :--- |
-| **`WBNBMock`** | [`0x87d4A1669336882e3355b83f953Ad3B8b944c908`](https://testnet.bscscan.com/address/0x87d4A1669336882e3355b83f953Ad3B8b944c908) | `150060589` | `524,315` | [`0x99fc...a28a`](https://testnet.bscscan.com/tx/0x99fc2ccfbc99d960136bae8caf949348e7e747280b3caa8cf127c3f186c3a28a) | [`exact_match`](https://repo.sourcify.dev/97/0x87d4A1669336882e3355b83f953Ad3B8b944c908) |
-| **`cWBNBMock`** | [`0xa27e390CC82793911D805D4cB3E0c50F2117C77A`](https://testnet.bscscan.com/address/0xa27e390CC82793911D805D4cB3E0c50F2117C77A) | `150060590` | `2,628,456` | [`0x7497...f15d`](https://testnet.bscscan.com/tx/0x7497762a7cec4de21c64b9cedc668e243ded39b64b72d27d2951064ffed4f15d) | [`exact_match`](https://repo.sourcify.dev/97/0xa27e390CC82793911D805D4cB3E0c50F2117C77A) |
-| **`PriceOracleRouter`** | [`0xf5774466050417568605389711f808E1ff766d7D`](https://testnet.bscscan.com/address/0xf5774466050417568605389711f808E1ff766d7D) | `150060590` | `632,647` | [`0x2254...edac`](https://testnet.bscscan.com/tx/0x225417a94c1cbeb83998f8833f3286d964947e175c62a4e9f757cdded8b7edac) | [`exact_match`](https://repo.sourcify.dev/97/0xf5774466050417568605389711f808E1ff766d7D) |
-| **`CreditVault`** | [`0x5831aecFFf602ED9f711F54AA681f2f30982D1Fb`](https://testnet.bscscan.com/address/0x5831aecFFf602ED9f711F54AA681f2f30982D1Fb) | `150060591` | `4,282,726` | [`0x998b...a813`](https://testnet.bscscan.com/tx/0x998b01a92d7ada559106836e204568c230b3696991aab4c84f967d199bc8a813) | [`exact_match`](https://repo.sourcify.dev/97/0x5831aecFFf602ED9f711F54AA681f2f30982D1Fb) |
+| **`WBNBMock`** | [`0xd65b5Bfd3132a6Be858e7B75e6358DB53F98cF20`](https://testnet.bscscan.com/address/0xd65b5Bfd3132a6Be858e7B75e6358DB53F98cF20) | `150077423` | `524,315` | [`0x02f2...fa5d`](https://testnet.bscscan.com/tx/0x02f2089b5628d60e2dfaf16c3b3efd179065ae6a265146ef37a726e010e1fa5d) | [`exact_match`](https://repo.sourcify.dev/97/0xd65b5Bfd3132a6Be858e7B75e6358DB53F98cF20) |
+| **`cWBNBMock`** | [`0xFf200F2cB3e92E0c2e4Ec009aA9D70b4Ae105E73`](https://testnet.bscscan.com/address/0xFf200F2cB3e92E0c2e4Ec009aA9D70b4Ae105E73) | `150077423` | `2,628,456` | [`0xe8f9...e559`](https://testnet.bscscan.com/tx/0xe8f97316efa3d81d3dbb05304da9b9eca94218cf108d3260f4ab2b8a8d63e559) | [`exact_match`](https://repo.sourcify.dev/97/0xFf200F2cB3e92E0c2e4Ec009aA9D70b4Ae105E73) |
+| **`PriceOracleRouter`** | [`0x2AF7038Cbd2e1940D61C9D4FE15293d5C93dc5D3`](https://testnet.bscscan.com/address/0x2AF7038Cbd2e1940D61C9D4FE15293d5C93dc5D3) | `150077423` | `597,070` | [`0x66ec...3ce0`](https://testnet.bscscan.com/tx/0x66ec8b6fccc4fd7c74349568322f4049ab923976f666549c9f6d0a96ac193ce0) | [`exact_match`](https://repo.sourcify.dev/97/0x2AF7038Cbd2e1940D61C9D4FE15293d5C93dc5D3) |
+| **`CreditVault`** | [`0x14FCc69FD5d591D198311197221a1B2BeF3593FE`](https://testnet.bscscan.com/address/0x14FCc69FD5d591D198311197221a1B2BeF3593FE) | `150077425` | `4,640,262` | [`0xbc20...7c77`](https://testnet.bscscan.com/tx/0xbc20c49b52b0fbb72af1adee2e038042dbb0913fabe6c9a7f0d43689c0707c77) | [`exact_match`](https://repo.sourcify.dev/97/0x14FCc69FD5d591D198311197221a1B2BeF3593FE) |
 
 ### Canonical Chain 97 Dependencies Used Live
 - **`cUSDCMock` (ERC-7984 Wrapper):** [`0xbD875FBC6048461f703691793049Da082CeF9e78`](https://testnet.bscscan.com/address/0xbD875FBC6048461f703691793049Da082CeF9e78)
 - **`USDCMock` (Underlying ERC-20):** [`0xF468c93b4F9c5Fc72698d0674B7C5c61ceD124DC`](https://testnet.bscscan.com/address/0xF468c93b4F9c5Fc72698d0674B7C5c61ceD124DC)
-- **Chainlink BNB/USD Price Feed:** [`0x2514895c72f50D8bd4B4F9b1110F0D6bD2c97526`](https://testnet.bscscan.com/address/0x2514895c72f50D8bd4B4F9b1110F0D6bD2c97526) (`8` decimals, scaled to `priceCents`)
+- **Chainlink BNB/USD Feed:** [`0x2514895c72f50D8bd4B4F9b1110F0D6bD2c97526`](https://testnet.bscscan.com/address/0x2514895c72f50D8bd4B4F9b1110F0D6bD2c97526) (`8` decimals -> scaled to `priceCents`, validated with `answeredInRound >= roundId` and `updatedAt <= block.timestamp`)
 - **Zama `ACL` (`ACL v0.5.0`):** [`0x9Adac873Ae2f737AF011f0778305Cff0B220ac36`](https://testnet.bscscan.com/address/0x9Adac873Ae2f737AF011f0778305Cff0B220ac36)
 - **Zama `FHEVMExecutor` (`v0.6.0`):** `0x24f6bBCd97E2FE90E43cb9C32B89A9828d8Ece08` · **`KMSVerifier`:** `0x1F7CAD0c05fDED5F988683AdfDB4F242b310cdcB` · **`HCULimit` (`v0.5.0`):** `0x7bDfa66E82659de3e47C6bc69E97B82f7142441E`
 - **Zama Testnet Relayer:** `https://relayer.testnet.zama.org`
 
 ---
 
-## 4. Architecture, Lending Economics & Core FHE Mechanisms
+## 4. Architecture, Hardened Lending Economics & Core FHE Mechanisms
 
 ```mermaid
 flowchart LR
@@ -76,41 +78,42 @@ flowchart LR
     BR["Borrower"]
     KP["Keeper / Hunter"]
     VF["Counterparty Verifier"]
-    CR["Risk Curator"]
+    CR["Immutable Risk Curator"]
   end
 
   subgraph OnChain["BNB Smart Chain Testnet (Chain ID 97)"]
     CUSDC["cUSDCMock (ERC-7984)"]
-    CWBNB["cWBNBMock (ERC-7984)"]
-    ORACLE["PriceOracleRouter (Chainlink BNB/USD + Stress Toggle)"]
-    VAULT["CreditVault (ZamaBscConfig + ReentrancyGuard)"]
+    CWBNB["cWBNBMock v2 (ERC-7984)"]
+    ORACLE["PriceOracleRouter v2 (Chainlink + Stress Toggle)"]
+    VAULT["CreditVault v2 (ZamaBscConfig + ReentrancyGuard)"]
     ACL["Zama ACL v0.5.0 + FHEVMExecutor v0.6.0"]
   end
 
   subgraph OffChain["Off-Chain Decryption & Back-Office"]
     KMS["Zama KMS & Testnet Relayer"]
-    GOLDSKY["Goldsky Turbo Pipeline (zama.decrypted_transfers)"]
+    GOLDSKY["Goldsky Pipeline Config (zama.decrypted_transfers)"]
   end
 
-  LP -->|"depositLP / withdrawLP"| VAULT
-  BR -->|"supplyCollateral / borrow / repay"| VAULT
-  KP -->|"liquidate (branchless silent-zero)"| VAULT
+  LP -->|"pre-capped depositLP / realized-backed withdrawLP"| VAULT
+  BR -->|"pre-capped supplyCollateral / borrow / repay"| VAULT
+  KP -->|"liquidate (silent-zero + bad-debt cap)"| VAULT
   CR -->|"setBorrowerRiskProfile / setDefaultRiskProfile"| VAULT
   VAULT <-->|"actual-moved returned handles"| CUSDC
   VAULT <-->|"actual-moved returned handles"| CWBNB
-  ORACLE -->|"getPriceCents()"| VAULT
+  ORACLE -->|"getPriceCents() (round + future-ts guarded)"| VAULT
   VAULT -->|"FHE.allow / FHE.checkSignatures"| ACL
   ACL <--> KMS
-  VF -->|"1-bit ebool Passport decrypt"| KMS
+  VF -->|"Point-in-time 1-bit ebool Passport decrypt"| KMS
   CUSDC -.->|"IACL zero-fund delegate"| GOLDSKY
   CWBNB -.->|"IACL zero-fund delegate"| GOLDSKY
 ```
 
-### Layer Separation & Core Accounting Invariants
-- **Dual Real ERC-7984 Custody & Actual-Moved Accounting:** Every `depositLP`, `withdrawLP`, `supplyCollateral`, `withdrawCollateral`, `borrow`, `repay`, and `liquidate` executes under `ReentrancyGuard`, calls `FHE.allowTransient(amount, token)`, and updates internal encrypted ledgers **strictly with the `euint64` handle returned** by `confidentialTransferFrom` / `confidentialTransfer`. Self-transfers (`address(this)`) are blocked in plaintext.
-- **Handle-Isolated Zero & Overflow-Proof `uint64` Math:** `_vaultZero` is initialized via `FHE.sub(seed, seed)` on the first encrypted write. Inputs are clamped (`MAX_COLLATERAL = 10,000 WBNB`, `MAX_DEBT = 1,000,000 USDC`, `priceCents in [1, 1_000_000]`, `maxLtvBps <= 9,000`, `liqThresholdBps <= 9,500`) so `collatUsd6 * liqThresholdBps <= 9.5e17 < 2^64` (100% overflow-free).
-- **Lending Economics, Pool Liquidity Clamp & Bad-Debt Safety:** Borrower debt accrues linear interest (`borrowAprBps = 800`, 8.00% APR) and LP deposits accrue yield (`lpYieldAprBps = 500`, 5.00% APR). `withdrawLP` checks `FHE.and(FHE.le(req, lpBal), FHE.le(req, _poolLiquidity))` so LPs cannot drain borrowed cash or underflow. Under severe crashes, `liquidate` derives seizure strictly from `actualRepaid` (so unfunded keepers seize `0`) and clamps seizure with `FHE.min(seizeRaw, pos.collateral)`.
-- **Gated On-Chain KMS Breach Proofs:** `requestBreachCheck(borrower)` is strictly restricted to `curator` or `borrower` (`UnauthorizedBreachCheck` for keepers/strangers, preventing free binary probing of healthy positions) and verifies threshold KMS proofs via `FHE.checkSignatures` with replay protection.
+### Hardened Accounting & Custody Invariants (v2)
+- **Strictly Realized-Interest-Backed LP Accounting:** Idle LP deposits **never** accrue unbacked time-based yield. `CreditVault` tracks `_poolPrincipalCash` and `_realizedInterestPool` separately; `repay()` and `liquidate()` split actual repaid `cUSDCMock` into interest first (`_realizedInterestPool`) and principal (`_poolPrincipalCash`). `withdrawLP()` clamps principal cleanly to `min(req, lpBal, _poolPrincipalCash)` and bounds any yield leg strictly by `_realizedInterestPool` (and principal redeemed), guaranteeing total vault payouts can never exceed actual `cUSDCMock` in custody.
+- **Interest-Erasure-Proof Hourly Accrual + Encrypted Remainder:** `_accrueBorrowerDebt` accrues on fixed `1 hour` steps (`HOURS_PER_YEAR = 8,760`, `INTEREST_DENOM = 87,600,000`, `MAX_APR_BPS = 2,000` so `1e12 * 2000 * 8760 = 1.752e19 < uint64.max`), NEVER advances `lastAccrued` when `elapsedHours == 0`, and carries sub-unit remainders in encrypted `debtRemainder`. Repeated `borrow(0)` calls cannot erase accrued interest.
+- **Pre-Transfer Capacity Capping (`depositLP` & `supplyCollateral`):** Remaining capacity against `MAX_DEBT` (`1,000,000 USDC`) and `MAX_COLLATERAL` (`10,000 WBNB`) is computed inside FHE **before** calling `confidentialTransferFrom`, ensuring excess tokens remain in the caller's wallet and zero uncredited tokens ever enter vault custody.
+- **Bad-Debt Keeper Repayment Cap (`liquidate`):** Before pulling `cUSDCMock`, keeper repayment is clamped to `maxRepayFromCollat = ceil(collat * priceCents / 105)` (collateral value discounted by the 5% bonus). Under extreme `-91%` crashes, keepers never overpay; all remaining collateral is seized without underflow, and any unpaid debt after collateral reaches `0` remains explicitly on-book as bad-debt residual.
+- **Nonzero Collateral Solvency Guard & Immutable Curator:** `proveSolvencyThreshold` requires `FHE.gt(collat, _vaultZero)` (empty wallets always fail) and records `issuedAtBlock` & `issuedAtTimestamp`. `curator` is immutable on both `CreditVault` and `PriceOracleRouter`, preventing ACL half-migration or curator desync.
 
 ---
 
@@ -120,7 +123,7 @@ flowchart LR
 | :--- | :--- | :--- | :---: | :---: | :---: | :---: | :---: |
 | **1. Identity** | Wallet addresses & role events public (KYT/AML-compatible) | Plaintext addresses | Read | Read | Read | Read | Read |
 | **2. Balances** | Opaque `bytes32` handles inside `CreditVault`, `cUSDCMock`, `cWBNBMock` | `euint64` (`_lpBalances`, `pos.collateral`, `pos.debt`, vault ledgers) | Read (all vault) | Own LP only | Own pos only | **ACL Denied** | **ACL Denied** |
-| **3. Credentials** | Passport threshold public; pass/fail opaque | Isolated 1-bit `ebool` (`proveSolvencyThreshold`, `proveMinPosition`) | None | Own passport | Own passport | **ACL Denied** | **1-Bit Only** |
+| **3. Credentials** | Threshold, `issuedAtBlock`, `issuedAtTimestamp` public; pass/fail opaque | Isolated 1-bit `ebool` (`proveSolvencyThreshold`, `proveMinPosition`) | None | Own passport | Own passport | **ACL Denied** | **1-Bit Only** |
 | **4. Transaction Graph** | Tx hashes, timestamps, borrower–vault calls & wrap/unwrap ERC-20 edges public | FHE hides amounts & eligibility, not tx existence | Public | Public | Public | Public | Public |
 | **5. Intent / Execution** | `borrow` / `liquidate` status=`success` (zero revert side-channel) | `euint64` ceilings/LTV + `ebool` `liquidationTriggered` / `borrowApproved` | Read (all) | **ACL Denied** | Outcome only (**Ceiling Denied**) | **ACL Denied** | **ACL Denied** |
 
@@ -129,107 +132,111 @@ flowchart LR
 | Zama / BNB Track Primitive | Load-Bearing Role in BasaltCredit | Exact Repo Location |
 | :--- | :--- | :--- |
 | **`ZamaBscConfig` (`@fhevm/solidity@0.14.9`)** | Native Chain 97 coprocessor, ACL, KMS, and HCU configuration | [`CreditVault.sol`](contracts/src/CreditVault.sol), [`cWBNBMock.sol`](contracts/src/cWBNBMock.sol) |
-| **Dual ERC-7984 Custody (`@openzeppelin/confidential-contracts@0.5.3`)** | Real encrypted liquidity (`cUSDCMock`) + real encrypted collateral (`cWBNBMock`) | [`CreditVault.sol`](contracts/src/CreditVault.sol), [`cWBNBMock.sol`](contracts/src/cWBNBMock.sol) |
-| **Branchless FHE Solvency & Liquidation (`FHE.select`, `FHE.min`, `FHE.gt`)** | Silent zero-settlement on over-limit draws & healthy liquidation probes | [`CreditVault.sol`](contracts/src/CreditVault.sol) (`borrow`, `liquidate`) |
+| **Dual ERC-7984 Custody (`@openzeppelin/confidential-contracts@0.5.3`)** | Real encrypted liquidity (`cUSDCMock`) + real encrypted collateral (`cWBNBMock` v2) | [`CreditVault.sol`](contracts/src/CreditVault.sol), [`cWBNBMock.sol`](contracts/src/cWBNBMock.sol) |
+| **Branchless FHE Solvency, Accrual & Liquidation** | Silent zero-settlement, hourly remainder accrual, pre-transfer caps, bad-debt keeper cap | [`CreditVault.sol`](contracts/src/CreditVault.sol) |
 | **On-Chain KMS Threshold Proof (`FHE.makePubliclyDecryptable` + `FHE.checkSignatures`)** | Replay-protected 1-bit underwater attestation gated to Curator/Borrower | [`CreditVault.sol`](contracts/src/CreditVault.sol) (`requestBreachCheck`, `verifyBreachCheck`) |
-| **1-Bit Selective-Disclosure Passports (`FHE.ge` + scoped `FHE.allow`)** | Proves solvency or minimum LP standing without revealing balances | [`CreditVault.sol`](contracts/src/CreditVault.sol) (`proveSolvencyThreshold`, `proveMinPosition`) |
-| **`IACL` Back-Office Delegation + Goldsky `zama.decrypted_transfers`** | Revocable vault/holder delegation to zero-fund compliance pipeline | [`CreditVault.sol`](contracts/src/CreditVault.sol), [`goldsky/pipeline.yaml`](goldsky/pipeline.yaml) |
+| **Point-in-Time 1-Bit Passports (`FHE.ge` + `FHE.gt` + scoped `FHE.allow`)** | Nonzero-collateral solvency & LP standing proofs with block/timestamp freshness | [`CreditVault.sol`](contracts/src/CreditVault.sol) (`proveSolvencyThreshold`, `proveMinPosition`) |
+| **`IACL` Back-Office Delegation + Goldsky `zama.decrypted_transfers`** | Revocable vault/holder delegation + ready-to-deploy Chain 97 pipeline config | [`CreditVault.sol`](contracts/src/CreditVault.sol), [`goldsky/pipeline.yaml`](goldsky/pipeline.yaml) |
 | **`@zama-fhe/sdk@3.10.0` (`bscTestnet` preset)** | Browser WASM FHE encryption + scoped EIP-712 KMS user decryption | [`web/src/lib/wallet.tsx`](web/src/lib/wallet.tsx), [`scripts/seed-chain97.mjs`](scripts/seed-chain97.mjs) |
 
 ---
 
-## 6. Verified On-Chain Proof Receipts & Measured HCU Matrix
+## 6. Verified On-Chain Proof Receipts & Measured HCU Matrix (v2)
 
 ### A. Isolated Single-Call `lastHCU()` Matrix (`evidence/phase1a/forge-test.log`)
-Measured with `@fhevm/forge@0.14.2` (`resetHCU()` before each isolated call) against Chain 97 live `HCULimit v0.5.0` caps (**`20,000,000` global tx HCU** / **`5,000,000` sequential depth HCU**):
+Measured with plain `forge test -vv` (`isolate = true`, `@fhevm/forge@0.14.2`, `19/19` tests passing) against Chain 97 live `HCULimit v0.5.0` caps (**`20,000,000` global tx HCU** / **`5,000,000` sequential depth HCU**):
 
-| Operation | Measured Tx HCU | % of 20M Cap | Measured Depth HCU | % of 5M Cap |
+| Operation (v2) | Measured Tx HCU | % of 20M Cap | Measured Depth HCU | % of 5M Cap |
 | :--- | :---: | :---: | :---: | :---: |
 | `setBorrowerRiskProfile` | `830,000` | 4.2% | `368,000` | 7.4% |
-| `depositLP` | `748,064` | 3.7% | `369,000` | 7.4% |
-| `supplyCollateral` | `886,064` | 4.4% | `519,000` | 10.4% |
-| `borrow` (fresh) | `3,815,032` | 19.1% | `2,299,000` | 46.0% |
-| `borrow` (with interest) | `5,369,032` | 26.8% | `2,542,000` | 50.8% |
-| `withdrawCollateral` (with interest) | `5,157,032` | 25.8% | `2,710,000` | 54.2% |
-| `repay` (with interest) | `2,902,032` | 14.5% | `2,199,000` | 44.0% |
-| `withdrawLP` (with yield) | `3,061,032` | 15.3% | `2,209,000` | 44.2% |
-| **`liquidate` (healthy probe w/ interest)** | **`7,578,096`** | **37.9%** | **`4,058,000`** | **81.2%** |
-| **`liquidate` (shocked w/ interest)** | **`7,578,064`** | **37.9%** | **`4,058,000`** | **81.2%** |
-| `proveSolvencyThreshold` | `2,193,000` | 11.0% | `1,828,000` | 36.6% |
+| `depositLP` (pre-transfer cap) | `1,696,128` | 8.5% | `1,024,032` | 20.5% |
+| `supplyCollateral` (pre-transfer cap) | `1,141,096` | 5.7% | `805,032` | 16.1% |
+| `borrow` (fresh) | `3,977,032` | 19.9% | `2,461,000` | 49.2% |
+| `borrow` (with hourly interest + rem) | `6,220,032` | 31.1% | `2,704,000` | 54.1% |
+| `withdrawCollateral` (with interest) | `6,170,032` | 30.9% | `2,898,000` | 58.0% |
+| `repay` (with interest + realized split) | `4,620,032` | 23.1% | `2,685,000` | 53.7% |
+| `withdrawLP` (realized-interest-backed) | `3,253,032` | 16.3% | `2,007,000` | 40.1% |
+| **`liquidate` (healthy probe w/ interest)** | **`10,525,096`** | **52.6%** | **`4,382,000`** | **87.6%** |
+| **`liquidate` (shocked w/ interest + bad-debt cap)** | **`10,525,064`** | **52.6%** | **`4,382,000`** | **87.6%** |
+| `proveSolvencyThreshold` (nonzero guard) | `2,370,000` | 11.9% | `1,853,000` | 37.1% |
 | `proveMinPosition` | `116,000` | 0.6% | `116,000` | 2.3% |
 
-### B. Live Chain 97 Multi-Party Proof Receipts (`evidence/phase2/DEPLOYMENTS.json` — 38 Seeded Txs)
+### B. Live Chain 97 v2 Multi-Party Proof Receipts (`evidence/phase2/DEPLOYMENTS.json` — 36 Seeded Txs)
 
-#### Side-by-Side Live `liquidate()` Comparison
+#### Side-by-Side Live `liquidate()` Comparison (v2)
 | Metric | Liquidation #1 — Healthy Probe (Silent Zero) | Liquidation #2 — Post-Shock Real Liquidation |
 | :--- | :--- | :--- |
-| **BSC Testnet Tx** | [`0x09b79fb3...8b0b6`](https://testnet.bscscan.com/tx/0x09b79fb34a294059fdd0e542fb0062011a4c9286073df9ee3fd18dcaf7c8b0b6) | [`0x68fc4541...d534`](https://testnet.bscscan.com/tx/0x68fc454188e2ad147bf85af52034da7a3955a20b275ee2051758e59e8f0fd534) |
-| **Block / Status** | `150062136` · `success` (**no revert**) | `150062282` · `success` |
-| **Exact On-Chain Gas** | **`1,799,915`** | **`1,737,121`** |
-| **Oracle Price** | `$455.38` (Live Chainlink) | `$220.00` (Stress Shock) |
+| **BSC Testnet Tx** | [`0x62c4cfd1...08fdf`](https://testnet.bscscan.com/tx/0x62c4cfd1463ccefeadd1a6af0e1520a3c8a5e01fa2f776d72fe4d383b3b08fdf) | [`0xcba6b98c...3843`](https://testnet.bscscan.com/tx/0xcba6b98c29ca28e71fa4bb0f99919945ef24977fb35a561c7f234ff1dfc23843) |
+| **Block / Status** | `150079017` · `success` (**no revert**) | `150079174` · `success` |
+| **Exact On-Chain Gas** | **`2,195,631`** | **`2,117,552`** |
+| **Oracle Price** | `$450.88` (Live Chainlink) | `$220.00` (Stress Shock) |
 | **KMS `liquidationTriggered`** | **`false`** | **`true`** |
 | **Keeper `cUSDCMock` / `cWBNBMock` Delta** | **`0.000000` / `0.000000`** | **`-$1,000.000000` / `+4.772727 cWBNB`** |
 
-#### Key Additional Live Chain 97 Receipts
-- **Borrower2 Over-Ceiling Silent Zero (`+$1,000` over hidden `$2,000` cap):** [`0xd3577385...8547`](https://testnet.bscscan.com/tx/0xd35773854364adb6020d8a7ebdf40e61dd3d93f81db3d658463cb53eb1cf8547) (block `150062042`, gas `1,232,726`, KMS `borrowApproved[3] = false`, debt stayed at exact `$1,500.000000`).
-- **On-Chain KMS Threshold Proof (`requestBreachCheck` -> `verifyBreachCheck` / `FHE.checkSignatures`):** Request [`0xebd811c9...bb52`](https://testnet.bscscan.com/tx/0xebd811c9fbcd8bc9b91266399ad057438fc266c6b9ebdbc571aef1bc5e4bbb52) (block `150062199`, gas `299,240`) -> Verify [`0x56f74484...503a`](https://testnet.bscscan.com/tx/0x56f74484c26c2922ea1a45d153d18e7a0239d7f6164da7352f143c01cdea503a) (block `150062247`, gas `389,969`, `isUnderwaterClear = true`).
-- **Live Oracle Restoration (`clearPriceShock()`):** [`0x96835b67...39d9`](https://testnet.bscscan.com/tx/0x96835b676cf9de32387729de5427745a85fb6462d2ecc78d049377c01da339d9) (block `150062294`, gas `24,686`, restored live Chainlink `$455.38`, `isShocked = false`).
-- **Exact Accounting Conservation (KMS Verified):** `poolLiquidity ($22,000) + totalDebt ($3,000) == totalLpDeposits ($25,000)` and `Borrower1 (5.227273) + Borrower2 (10.000000) == totalCollateral (15.227273 cWBNB)`.
+#### Key Additional Live v2 Chain 97 Receipts
+- **Empty Wallet Solvency Guard (`Passport #3 -> false`, block `150078744`):** [`0x10b236e3...e010`](https://testnet.bscscan.com/tx/0x10b236e3f3b0045fdff112056285a9b4bef174e597a9f43ee93c98f0db78e010) (gas `259,216`, KMS decrypted `false`).
+- **Borrower2 Over-Ceiling Silent Zero (`+$1,000` over hidden `$2,000` cap):** [`0xcb56b63e...7b5`](https://testnet.bscscan.com/tx/0xcb56b63e09c29e7dc8bfee69460f91355704b89acac75486534e24f125f6d7b5) (block `150078888`, gas `1,340,756`, KMS `borrowApproved[3] = false`).
+- **Borrower2 Principal/Interest Repayment (`$200` repaid):** [`0x683b5903...088a`](https://testnet.bscscan.com/tx/0x683b590324a41b0b0b053d7c34e5b37027b94d04f04d272d80951403722a088a) (block `150078922`, gas `1,254,945`, debt reduced to exact `$1,300.000000`).
+- **On-Chain KMS Threshold Proof (`requestBreachCheck` -> `verifyBreachCheck` / `FHE.checkSignatures`):** Request [`0x599b114f...2f2f`](https://testnet.bscscan.com/tx/0x599b114fe16bbac4c61f67b92a93bbda5cb1165ec14f956acc11ff558ed82f2f) (block `150079092`, gas `300,591`) -> Verify [`0x993df698...042a`](https://testnet.bscscan.com/tx/0x993df698b8164dd9e969ce8f57612c55ad2d63cf388d5be4606cad64553d042a) (block `150079140`, gas `389,993`, `isUnderwaterClear = true`).
+- **Live Oracle Restoration (`clearPriceShock()`):** [`0x9ac396ae...5052`](https://testnet.bscscan.com/tx/0x9ac396aef0c433709a890fc452053dcec045888f2ccebe11a743d47aa3985052) (block `150079178`, gas `22,609`, restored live Chainlink `$449.37`, `isShocked = false`).
+- **Exact Accounting Conservation (KMS Verified):** `poolLiquidity ($22,200) + totalDebt ($2,800) == totalLpDeposits ($25,000)` and `Borrower1 (5.227273) + Borrower2 (10.000000) == totalCollateral (15.227273 cWBNB)`.
 
 #### 6 / 6 Live KMS `ACL Denied` Isolation Table
 | Unauthorized Probe | Actor | `ACL.persistAllowed` | Live KMS Result |
 | :--- | :--- | :---: | :--- |
 | Decrypt own Curator-set `maxCreditLine` (Oblivious Underwriting) | `Borrower1` (`0x5EA0...F921`) | `false` | `NotEntitledError` |
-| Decrypt `Borrower1` collateral (Anti-Hunting Opacity) | `Keeper` (`0xCdFe...64dB`) | `false` | `NotEntitledError` |
-| Decrypt `Borrower1` debt (Anti-Hunting Opacity) | `Keeper` (`0xCdFe...64dB`) | `false` | `NotEntitledError` |
+| Decrypt `Borrower1` collateral (Position Opacity) | `Keeper` (`0xCdFe...64dB`) | `false` | `NotEntitledError` |
+| Decrypt `Borrower1` debt (Position Opacity) | `Keeper` (`0xCdFe...64dB`) | `false` | `NotEntitledError` |
 | Decrypt `liquidationTriggered[1]` healthy probe outcome | `Keeper` (`0xCdFe...64dB`) | `false` | `NotEntitledError` |
 | Decrypt `Borrower1` collateral despite holding Solvency Passport #2 | `Verifier` (`0x4cFf...9c09`) | `false` | `NotEntitledError` |
 | Decrypt `LP` balance despite holding Position Passport #1 | `Verifier` (`0x4cFf...9c09`) | `false` | `NotEntitledError` |
 
 ### C. Committed `evidence/` Audit Trail
-- [`evidence/phase1a/`](evidence/phase1a/) — `forge-test.log` (`14/14` passing + all 12 `lastHCU()` logs), `fhevm-lint.log` (`0` errors), `SUMMARY.md`.
-- [`evidence/phase2/`](evidence/phase2/) — `DEPLOYMENTS.json` (all 4 Sourcify `exact_match` deploys, 38 live txs, KMS clear-value proofs, 6/6 `ACL Denied` receipts), `SUMMARY.md`.
-- [`evidence/phase3/`](evidence/phase3/) — `build.log`, local production `qa-report.json`, and 6 desktop/mobile screenshots (`1440x900` & `390x844`).
-- [`evidence/phase4/`](evidence/phase4/) — `prod-qa.json` verifying live `https://basalt-ten.vercel.app` across `/`, `/app`, and `/proof` at `1440x900` and `390x844`.
+- [`evidence/phase1a/`](evidence/phase1a/) — `forge-test.log` (`19/19` passing including 6 P0 adversarial regression tests + all 12 v2 `lastHCU()` logs), `fhevm-lint.log` (`0` errors), `SUMMARY.md`.
+- [`evidence/phase2/`](evidence/phase2/) — `DEPLOYMENTS.json` (all 4 v2 Sourcify `exact_match` deploys, 36 live txs, KMS clear-value proofs, Passport #3 empty-wallet guard, 6/6 `ACL Denied` receipts), `SUMMARY.md`.
+- [`evidence/phase3/`](evidence/phase3/) — `build.log`, local production `qa-report.json`, and 6 viewport screenshots (`1440x900` & `390x844`).
+- [`evidence/phase4/`](evidence/phase4/) — `prod-qa.json` verifying live `https://basalt-ten.vercel.app` (v2) across `/`, `/app`, and `/proof` at `1440x900` and `390x844`.
 
 ---
 
 ## 7. Institutional Back-Office Reconciliation (Goldsky `zama.decrypted_transfers`)
 
-BasaltCredit ships a deployment-ready Goldsky Turbo Pipeline pack in [`goldsky/pipeline.yaml`](goldsky/pipeline.yaml) and [`goldsky/README.md`](goldsky/README.md) targeting `dataset_name: zama.decrypted_transfers` (`version: 1.0.0`, `chain_id: 97`) for both `cUSDCMock` (`0xbD875FBC6048461f703691793049Da082CeF9e78`) and deployed `cWBNBMock` (`0xa27e390CC82793911D805D4cB3E0c50F2117C77A`).
+BasaltCredit provides a **ready-to-deploy Chain 97 pipeline config + `IACL` delegation flow** (not a live hosted stream on the static frontend) in [`goldsky/pipeline.yaml`](goldsky/pipeline.yaml) and [`goldsky/README.md`](goldsky/README.md):
 
-- **Zero-Fund Delegate Key:** Uses a dedicated EOA holding zero funds that signs EIP-712 permits inside Goldsky's secret store (`BASALT_DELEGATE_PRIVATE_KEY`).
-- **Dual-Side `IACL` Delegation:** Curator calls `CreditVault.delegateTokenViewToBackoffice(token, delegate, expiry)` for vault-side views, while participating holders authorize `IACL.delegateForUserDecryption(delegate, token, expiry)`.
-- **Off-Chain Event Reconciliation:** Back-office ETL joins decrypted ERC-7984 transfer rows on `transaction_hash` against public `CreditVault` lifecycle events (`LiquidityDeposited`, `BorrowExecuted`, `DebtRepaid`, `LiquidationAttempted`). *(No faked streams are mocked in the frontend.)*
+- Targets `dataset_name: zama.decrypted_transfers` (`version: 1.0.0`, `chain_id: 97`, `start_at: 150077423`) covering both `cUSDCMock` (`0xbD875FBC6048461f703691793049Da082CeF9e78`) and deployed v2 `cWBNBMock` (`0xFf200F2cB3e92E0c2e4Ec009aA9D70b4Ae105E73`).
+- Includes active console debug sink plus documented persistent **PostgreSQL** and **HMAC Webhook** sink templates.
+- Uses a dedicated zero-fund `IACL` delegate key (`BASALT_DELEGATE_PRIVATE_KEY`) authorized via `CreditVault.delegateTokenViewToBackoffice(...)` and per-holder `IACL.delegateForUserDecryption(...)`, joined off-chain on `transaction_hash` against `CreditVault` events.
 
 ---
 
-## 8. Honest Trust Model & Known Limitations
+## 8. Honest Trust Model, Inference Boundaries & Known Limitations
 
-1. **Public Graph, Liquidation Tx Existence & Cold-Slot Gas Variance:** Wallet addresses, timestamps, borrower–vault interaction graphs, and the public existence of liquidation transactions remain visible on BSC (enabling KYT/AML screening). Live Chain 97 EVM gas differed by ~3.5% between Liquidation #1 (`1,799,915` gas, cold-slot warm-up) and Liquidation #2 (`1,737,121` gas, warm slots); BasaltCredit does not claim strict timing or gas indistinguishability.
-2. **Public ERC-20 Wrap / Unwrap Boundary:** Wrapping (`USDCMock -> cUSDCMock`, `WBNBMock -> cWBNBMock`) and unwrapping emit standard plaintext ERC-20 `Transfer` amounts publicly on BSC. Confidentiality holds strictly inside ERC-7984 balances and `CreditVault` state.
-3. **Synthetic Testnet Collateral & Disclosed Stress Shock Toggle:** `WBNBMock` / `cWBNBMock` is testnet-only synthetic collateral priced via Chainlink BNB/USD under a `1 WBNBMock = 1 BNB` demo assumption (replaced by canonical wrapped assets registered in Zama's Wrappers Registry on Q1 2027 BNB Mainnet). The Curator stress-shock toggle emits explicit `PriceShockSet` / `PriceShockCleared` events and is disabled (`isShocked = false`) on live Chainlink pricing.
-4. **Persistent 1-Bit Passport ACL vs. Vault-Wide `IACL` Delegation:** Calling `FHE.allow(passed, verifier)` on a 1-bit Solvency or Position Passport grants **permanent, non-revocable** read access to *only that single 1-bit boolean handle* (never exact balances, debt, or collateral). Conversely, optional Goldsky `IACL` delegation is time-limited and revocable, but grants read access to all handles readable by the delegator on that ERC-7984 token contract.
+BasaltCredit eliminates public on-chain liquidation cliffs (**no public liquidation price or position sizes exist on-chain**), while explicitly disclosing all remaining public metadata and interactive inference boundaries:
+
+1. **Public Graph, Cold-Slot Gas & Keeper Balance-Delta Inference:** Wallet addresses, timestamps, and liquidation tx existence remain visible on BSC (enabling KYT/AML screening). Live Chain 97 EVM gas differed by ~3.5% between Liquidation #1 (`2,195,631` gas, cold slots) and Liquidation #2 (`2,117,552` gas, warm slots). Keepers learn whether a liquidation settled from their own post-tx `cUSDCMock`/`cWBNBMock` balance delta, and submitting a large repay cap against an underwater position can bound the borrower's debt or seized collateral.
+2. **Borrower Probing & Public ERC-20 Wrap/Unwrap Boundary:** Although borrowers are ACL-denied on `maxCreditLine`, repeated borrow-and-decrypt probing can infer a hidden credit ceiling over multiple transactions. Wrapping (`USDCMock -> cUSDCMock`, `WBNBMock -> cWBNBMock`) and unwrapping emit standard plaintext ERC-20 transfer amounts publicly.
+3. **Synthetic Testnet Collateral, Bad-Debt Residual & Stress Toggle:** `WBNBMock` / `cWBNBMock` is synthetic testnet collateral priced via Chainlink BNB/USD under a `1 WBNBMock = 1 BNB` demo assumption (swapped to canonical wrapped assets on BNB Mainnet). Under extreme bad-debt crashes, keeper repayment caps at bonus-discounted collateral value (`ceil(collat * priceCents / 105)`) and any unpaid debt after collateral exhaustion stays explicitly recorded on-book as bad-debt residual. The Curator stress-shock toggle emits explicit `PriceShockSet` / `PriceShockCleared` events and is disabled (`isShocked = false`) on live Chainlink pricing.
+4. **Point-in-Time Passports, Range Narrowing & `IACL` Delegation Scope:** Each 1-bit Solvency or Position Passport is a **point-in-time** attestation recording `issuedAtBlock` and `issuedAtTimestamp`, while `FHE.allow(passed, verifier)` grants permanent, non-revocable read access to *only that single 1-bit boolean handle* (issuing multiple passports at different thresholds to the same verifier can narrow a borrower's health-factor range). Optional Goldsky `IACL` delegation is time-limited and revocable, but grants read access to all handles readable by the delegator on that ERC-7984 token contract. In v2, realized interest distribution is gated to active LPs and bounded by redeemed principal & `_realizedInterestPool` (full multi-LP epoch pro-rata share indexing is scoped for mainnet v3).
 
 ---
 
 ## 9. Commercial Path & BNB Mainnet Roadmap
 
 ### Willingness-to-Pay Revenue Model
-- **Curator Performance Fee (10%–15% of LP Yield):** Institutional credit curators (private credit desks, market-maker treasuries) monetize confidential underwriting while LPs retain 85%–90% of borrower APR spread (`8.00%` borrow / `5.00%` LP baseline).
-- **Borrower Origination / Draw Fee (25–50 bps):** Paid by trading firms and DAO treasuries whose MEV/liquidation-hunting avoidance savings far exceed a 25 bps origination fee.
-- **Compliance & Back-Office Indexing Tier:** Enterprise SaaS subscription bundling Goldsky `zama.decrypted_transfers` sub-ledger reconciliation, audit exports, and automated 1-bit counterparty solvency passports.
+- **Curator Performance Fee (10%–15% of Realized LP Yield):** Institutional credit curators monetize confidential underwriting out of actual repaid borrower interest while LPs retain 85%–90%.
+- **Borrower Origination / Draw Fee (25–50 bps):** Paid by trading firms and DAO treasuries whose liquidation-hunting avoidance savings far exceed origination costs.
+- **Compliance & Back-Office Indexing Tier:** Enterprise SaaS tier bundling Goldsky `zama.decrypted_transfers` PostgreSQL/SIEM reconciliation and automated point-in-time solvency passports.
 
 ### Path to BNB Mainnet (Zama Q1 2027 Rollout)
 1. Swap synthetic `cWBNBMock` for canonical BNB Chain ERC-7984 wrapped collateral (`cWBNB`, `cBTCB`, `cslisBNB`) via Zama's production Wrappers Registry.
 2. Remove testnet `setPriceShock` toggle from production `PriceOracleRouter` (immutable Chainlink + Pyth dual-oracle medianizer).
-3. Upgrade single-curator EOA to a Safe multisig + timelock with ERC-1271 KMS permit support (`@fhevm/solidity` v0.14+).
+3. Deploy with a Safe multisig + timelock as immutable `curator` using ERC-1271 KMS permit support (`@fhevm/solidity` v0.14+), and add epoch-based multi-LP pro-rata yield accounting.
 
 ---
 
 ## 10. Zero-Config Local Run & Verification Suite
 
-All deployed Chain 97 addresses and public RPC/relayer defaults are baked into [`web/src/data/deployments.ts`](web/src/data/deployments.ts) — no manual `.env` setup is required to run the frontend or tests.
+All deployed v2 Chain 97 addresses and public RPC/relayer defaults are baked into [`web/src/data/deployments.ts`](web/src/data/deployments.ts) — no manual `.env` setup is required to run the frontend or tests.
 
 ### Frontend (Zero-Config Local Run)
 ```bash
@@ -240,16 +247,16 @@ npm run typecheck # 0 TypeScript errors
 npm run build     # Verified production build (7/7 static pages)
 ```
 
-### Smart Contracts, Adversarial Tests & HCU Metering (`14/14` Passing)
+### Smart Contracts, P0 Adversarial Regression Suite & HCU Metering (`19/19` Passing)
 ```bash
 cd contracts
 npm install
-forge test -vv    # 14 passed, 0 failed, 0 skipped (834.78ms)
+forge test -vv    # isolate = true baked into foundry.toml -> 19 passed, 0 failed, 0 skipped
 ```
 
-### Static FHE Security Lint (`0` Errors)
+### Static FHE Security Lint (`0` Errors, `0` Warnings)
 ```bash
-node .tools/fhevm-skill/scripts/fhevm-lint.js contracts/src
+node .tools/fhevm-skill/scripts/fhevm-lint.js contracts/src/
 # Scanned 5 file(s): 0 error(s), 0 warning(s), 0 note(s).
 ```
 

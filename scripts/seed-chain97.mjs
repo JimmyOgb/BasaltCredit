@@ -1,10 +1,9 @@
 /**
- * BasaltCredit — Phase 2 Live BSC Testnet (Chain ID 97) Multi-Party Seeding & KMS Proof Script
+ * BasaltCredit v2 — Phase 4.5 Live BSC Testnet (Chain ID 97) Multi-Party Seeding & KMS Proof Script
  *
  * Security & Secret Hygiene:
  *   - Reads DEPLOYER_PRIVATE_KEY from gitignored `.env`.
- *   - Generates/reads 5 demo wallet keys (LP, Borrower1, Borrower2, Keeper, Verifier) strictly
- *     in gitignored `.env.seeded`.
+ *   - Loads 5 demo wallet keys (LP, Borrower1, Borrower2, Keeper, Verifier) strictly from gitignored `.env.seeded`.
  *   - NEVER prints private keys or writes them to `evidence/` or any tracked file.
  */
 
@@ -31,7 +30,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = path.resolve(__dirname, "..");
 
 // ---------------------------------------------------------------------------
-// Live-Verified Chain 97 Canonical & Deployed Addresses
+// Live-Verified Chain 97 Canonical & Deployed v2 Addresses
 // ---------------------------------------------------------------------------
 const CANONICAL = {
   chainId: 97,
@@ -48,50 +47,47 @@ const CANONICAL = {
 };
 
 const DEPLOYED = {
-  wbnbMock: getAddress("0x87d4A1669336882e3355b83f953Ad3B8b944c908"),
-  cWbnbMock: getAddress("0xa27e390CC82793911D805D4cB3E0c50F2117C77A"),
-  priceOracleRouter: getAddress("0xf5774466050417568605389711f808E1ff766d7D"),
-  creditVault: getAddress("0x5831aecFFf602ED9f711F54AA681f2f30982D1Fb"),
+  wbnbMock: getAddress("0xd65b5Bfd3132a6Be858e7B75e6358DB53F98cF20"),
+  cWbnbMock: getAddress("0xFf200F2cB3e92E0c2e4Ec009aA9D70b4Ae105E73"),
+  priceOracleRouter: getAddress("0x2AF7038Cbd2e1940D61C9D4FE15293d5C93dc5D3"),
+  creditVault: getAddress("0x14FCc69FD5d591D198311197221a1B2BeF3593FE"),
 };
 
 const DEPLOY_RECEIPTS = {
   WBNBMock: {
     address: DEPLOYED.wbnbMock,
-    txHash: "0x99fc2ccfbc99d960136bae8caf949348e7e747280b3caa8cf127c3f186c3a28a",
-    blockNumber: 150060589,
+    txHash: "0x02f2089b5628d60e2dfaf16c3b3efd179065ae6a265146ef37a726e010e1fa5d",
+    blockNumber: 150077423,
     gasUsed: 524315,
     sourcifyMatch: "exact_match",
     sourcifyUrl: `https://repo.sourcify.dev/97/${DEPLOYED.wbnbMock}`,
   },
   cWBNBMock: {
     address: DEPLOYED.cWbnbMock,
-    txHash: "0x7497762a7cec4de21c64b9cedc668e243ded39b64b72d27d2951064ffed4f15d",
-    blockNumber: 150060590,
+    txHash: "0xe8f97316efa3d81d3dbb05304da9b9eca94218cf108d3260f4ab2b8a8d63e559",
+    blockNumber: 150077423,
     gasUsed: 2628456,
     sourcifyMatch: "exact_match",
     sourcifyUrl: `https://repo.sourcify.dev/97/${DEPLOYED.cWbnbMock}`,
   },
   PriceOracleRouter: {
     address: DEPLOYED.priceOracleRouter,
-    txHash: "0x225417a94c1cbeb83998f8833f3286d964947e175c62a4e9f757cdded8b7edac",
-    blockNumber: 150060590,
-    gasUsed: 632647,
+    txHash: "0x66ec8b6fccc4fd7c74349568322f4049ab923976f666549c9f6d0a96ac193ce0",
+    blockNumber: 150077423,
+    gasUsed: 597070,
     sourcifyMatch: "exact_match",
     sourcifyUrl: `https://repo.sourcify.dev/97/${DEPLOYED.priceOracleRouter}`,
   },
   CreditVault: {
     address: DEPLOYED.creditVault,
-    txHash: "0x998b01a92d7ada559106836e204568c230b3696991aab4c84f967d199bc8a813",
-    blockNumber: 150060591,
-    gasUsed: 4282726,
+    txHash: "0xbc20c49b52b0fbb72af1adee2e038042dbb0913fabe6c9a7f0d43689c0707c77",
+    blockNumber: 150077425,
+    gasUsed: 4640262,
     sourcifyMatch: "exact_match",
     sourcifyUrl: `https://repo.sourcify.dev/97/${DEPLOYED.creditVault}`,
   },
 };
 
-// ---------------------------------------------------------------------------
-// Load ABIs from Foundry artifacts + verified minimal interfaces
-// ---------------------------------------------------------------------------
 function loadArtifactAbi(relPath) {
   const full = path.join(ROOT_DIR, "contracts", "out", relPath);
   return JSON.parse(fs.readFileSync(full, "utf8")).abi;
@@ -123,13 +119,6 @@ const ABI = {
       ],
       outputs: [{ name: "", type: "bool" }],
     },
-    {
-      type: "function",
-      name: "balanceOf",
-      stateMutability: "view",
-      inputs: [{ name: "account", type: "address" }],
-      outputs: [{ name: "", type: "uint256" }],
-    },
   ],
   cUsdcMock: [
     {
@@ -154,16 +143,6 @@ const ABI = {
     },
     {
       type: "function",
-      name: "isOperator",
-      stateMutability: "view",
-      inputs: [
-        { name: "holder", type: "address" },
-        { name: "spender", type: "address" },
-      ],
-      outputs: [{ name: "", type: "bool" }],
-    },
-    {
-      type: "function",
       name: "confidentialBalanceOf",
       stateMutability: "view",
       inputs: [{ name: "account", type: "address" }],
@@ -184,9 +163,6 @@ const ABI = {
   ],
 };
 
-// ---------------------------------------------------------------------------
-// Env & Secret Loading (Strictly gitignored .env & .env.seeded)
-// ---------------------------------------------------------------------------
 function parseEnvFile(filePath) {
   const out = {};
   if (!fs.existsSync(filePath)) return out;
@@ -227,7 +203,7 @@ function loadOrCreateSeededKeys() {
   }
   if (changed || !fs.existsSync(seededPath)) {
     const lines = [
-      "# BasaltCredit Phase 2 Seeded Demo Wallet Keys (BSC Testnet Chain ID 97 ONLY)",
+      "# BasaltCredit Seeded Demo Wallet Keys (BSC Testnet Chain ID 97 ONLY)",
       "# GITIGNORED via .env.* — NEVER commit or copy private keys into evidence/ or tracked files.",
       ...required.map((k) => `${k}=${existing[k]}`),
       "",
@@ -240,10 +216,7 @@ function loadOrCreateSeededKeys() {
   return existing;
 }
 
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-const GAS_PRICE = 1_000_000_000n; // 1 gwei legacy on BSC Testnet
+const GAS_PRICE = 1_000_000_000n;
 const txLog = [];
 
 function sleep(ms) {
@@ -264,14 +237,9 @@ async function main() {
 
   const chainWithRpc = {
     ...viemBscTestnet,
-    rpcUrls: {
-      default: { http: [rpcUrl] },
-    },
+    rpcUrls: { default: { http: [rpcUrl] } },
   };
-  const zamaChain = {
-    ...zamaBscTestnet,
-    network: rpcUrl,
-  };
+  const zamaChain = { ...zamaBscTestnet, network: rpcUrl };
 
   const publicClient = createPublicClient({
     chain: chainWithRpc,
@@ -281,7 +249,6 @@ async function main() {
   const blockNum = await publicClient.getBlockNumber();
   console.log(`Connected to BSC Testnet (Chain 97) @ block ${blockNum}`);
 
-  // Build isolated Actor contexts (viem WalletClient + ZamaSDK with isolated MemoryStorage)
   function makeActor(name, pk) {
     const account = privateKeyToAccount(pk);
     const walletClient = createWalletClient({
@@ -293,9 +260,7 @@ async function main() {
       chains: [zamaChain],
       publicClient,
       walletClient,
-      relayers: {
-        [zamaChain.id]: nodeRelayer({ timeout: 180_000 }),
-      },
+      relayers: { [zamaChain.id]: nodeRelayer({ timeout: 180_000 }) },
       storage: new MemoryStorage(),
     });
     const sdk = new ZamaSDK(config);
@@ -365,20 +330,29 @@ async function main() {
     return receipt;
   }
 
+  async function encryptWithRetry(actor, params, label, maxAttempts = 6) {
+    let lastErr;
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      try {
+        return await actor.sdk.encrypt(params);
+      } catch (err) {
+        lastErr = err;
+        console.log(`  [FHE encrypt retry ${attempt}/${maxAttempts}] ${label}: ${err?.message || err}`);
+        await sleep(5000);
+      }
+    }
+    throw lastErr;
+  }
+
   async function decryptWithRetry(actor, inputs, label, maxAttempts = 8) {
     let lastErr;
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
       try {
-        const res = await actor.sdk.decryption.decryptValues(inputs);
-        return res;
+        return await actor.sdk.decryption.decryptValues(inputs);
       } catch (err) {
-        if (err instanceof NotEntitledError || err?.name === "NotEntitledError") {
-          throw err;
-        }
+        if (err instanceof NotEntitledError || err?.name === "NotEntitledError") throw err;
         lastErr = err;
-        console.log(
-          `  [KMS retry ${attempt}/${maxAttempts}] ${label}: ${err?.message || err}`
-        );
+        console.log(`  [KMS retry ${attempt}/${maxAttempts}] ${label}: ${err?.message || err}`);
         await sleep(6000);
       }
     }
@@ -389,31 +363,26 @@ async function main() {
     let lastErr;
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
       try {
-        const res = await actor.sdk.decryption.decryptPublicValues(handles);
-        return res;
+        return await actor.sdk.decryption.decryptPublicValues(handles);
       } catch (err) {
         lastErr = err;
-        console.log(
-          `  [KMS public retry ${attempt}/${maxAttempts}] ${label}: ${err?.message || err}`
-        );
+        console.log(`  [KMS public retry ${attempt}/${maxAttempts}] ${label}: ${err?.message || err}`);
         await sleep(7000);
       }
     }
     throw lastErr;
   }
 
-  // -------------------------------------------------------------------------
-  // 0. Fund the 5 Seeded Testnet Wallets with tBNB Gas
-  // -------------------------------------------------------------------------
+  // 0. Top up seeded wallets if below minimum threshold
   const fundingTargets = [
     [actors.lp, parseEther("0.010")],
-    [actors.borrower1, parseEther("0.015")],
-    [actors.borrower2, parseEther("0.012")],
+    [actors.borrower1, parseEther("0.014")],
+    [actors.borrower2, parseEther("0.014")],
     [actors.keeper, parseEther("0.016")],
     [actors.verifier, parseEther("0.002")],
   ];
 
-  console.log("\n=== Step 0: Funding 5 Seeded Testnet Wallets ===");
+  console.log("\n=== Step 0: Verifying Gas Balances for 5 Seeded Wallets ===");
   for (const [targetActor, minBal] of fundingTargets) {
     const cur = await publicClient.getBalance({ address: targetActor.address });
     if (cur < minBal) {
@@ -429,7 +398,7 @@ async function main() {
       if (rc.status !== "success") throw new Error(`Funding failed for ${targetActor.name}`);
       txLog.push({
         step: txLog.length + 1,
-        label: `Fund ${targetActor.name} gas (${formatEther(topUp)} tBNB)`,
+        label: `Top up ${targetActor.name} gas (+${formatEther(topUp)} tBNB)`,
         actor: "Curator",
         actorAddress: actors.curator.address,
         contract: targetActor.address,
@@ -439,34 +408,28 @@ async function main() {
         gasUsed: Number(rc.gasUsed),
         status: rc.status,
       });
-      console.log(`  Funded ${targetActor.name} (+${formatEther(topUp)} tBNB) tx=${hash}`);
+      console.log(`  Topped up ${targetActor.name} (+${formatEther(topUp)} tBNB) tx=${hash}`);
     } else {
-      console.log(`  ${targetActor.name} already funded (${formatEther(cur)} tBNB)`);
+      console.log(`  ${targetActor.name} ready (${formatEther(cur)} tBNB)`);
     }
   }
 
-  // Check initial live Chainlink BNB/USD price via PriceOracleRouter
   const [initialPriceCents, initialIsShocked, initialUpdatedAt] = await publicClient.readContract({
     address: DEPLOYED.priceOracleRouter,
     abi: ABI.oracle,
     functionName: "getPriceCents",
   });
   console.log(
-    `\nLive Chainlink BNB/USD via PriceOracleRouter: $${(Number(initialPriceCents) / 100).toFixed(2)} (priceCents=${initialPriceCents}, isShocked=${initialIsShocked}, updatedAt=${initialUpdatedAt})`
+    `\nLive Chainlink BNB/USD via PriceOracleRouter v2: $${(Number(initialPriceCents) / 100).toFixed(2)} (priceCents=${initialPriceCents}, isShocked=${initialIsShocked}, updatedAt=${initialUpdatedAt})`
   );
-  if (initialIsShocked) {
-    throw new Error("Oracle started in shocked state unexpectedly");
-  }
+  if (initialIsShocked) throw new Error("Oracle started shocked unexpectedly");
 
-  const operatorExpiry = Math.floor(Date.now() / 1000) + 30 * 24 * 3600; // +30 days
+  const operatorExpiry = Math.floor(Date.now() / 1000) + 30 * 24 * 3600;
 
-  // -------------------------------------------------------------------------
-  // 1. Curator Risk Configuration (Default Sandbox Profile + Bespoke Profiles)
-  // -------------------------------------------------------------------------
-  console.log("\n=== Step 1: Curator Encrypted Risk Profiles ===");
+  // 1. Curator Risk Configuration
+  console.log("\n=== Step 1: Curator Encrypted Risk Profiles (v2) ===");
   {
-    // Default Risk Profile for 1-Wallet Judge Sandbox: $50,000 credit line, 75% LTV, 85% Liq
-    const encDef = await actors.curator.sdk.encrypt({
+    const encDef = await encryptWithRetry(actors.curator, {
       values: [
         { type: "euint64", value: 50_000_000_000n },
         { type: "euint64", value: 7_500n },
@@ -474,21 +437,15 @@ async function main() {
       ],
       contractAddress: DEPLOYED.creditVault,
       userAddress: actors.curator.address,
-    });
+    }, "setDefaultRiskProfile");
     await sendWrite(actors.curator, "Curator setDefaultRiskProfile ($50k / 75% / 85%)", {
       address: DEPLOYED.creditVault,
       abi: ABI.vault,
       functionName: "setDefaultRiskProfile",
-      args: [
-        encDef.encryptedValues[0],
-        encDef.encryptedValues[1],
-        encDef.encryptedValues[2],
-        encDef.inputProof,
-      ],
+      args: [encDef.encryptedValues[0], encDef.encryptedValues[1], encDef.encryptedValues[2], encDef.inputProof],
     });
 
-    // Borrower1 Bespoke Profile: $10,000 credit line, 75% LTV, 85% Liq
-    const encB1 = await actors.curator.sdk.encrypt({
+    const encB1 = await encryptWithRetry(actors.curator, {
       values: [
         { type: "euint64", value: 10_000_000_000n },
         { type: "euint64", value: 7_500n },
@@ -496,7 +453,7 @@ async function main() {
       ],
       contractAddress: DEPLOYED.creditVault,
       userAddress: actors.curator.address,
-    });
+    }, "setBorrowerRiskProfile(Borrower1)");
     await sendWrite(actors.curator, "Curator setBorrowerRiskProfile(Borrower1: $10k / 75% / 85%)", {
       address: DEPLOYED.creditVault,
       abi: ABI.vault,
@@ -510,8 +467,7 @@ async function main() {
       ],
     });
 
-    // Borrower2 Bespoke Profile: tight $2,000 oblivious credit line, 75% LTV, 85% Liq
-    const encB2 = await actors.curator.sdk.encrypt({
+    const encB2 = await encryptWithRetry(actors.curator, {
       values: [
         { type: "euint64", value: 2_000_000_000n },
         { type: "euint64", value: 7_500n },
@@ -519,7 +475,7 @@ async function main() {
       ],
       contractAddress: DEPLOYED.creditVault,
       userAddress: actors.curator.address,
-    });
+    }, "setBorrowerRiskProfile(Borrower2)");
     await sendWrite(actors.curator, "Curator setBorrowerRiskProfile(Borrower2: $2k / 75% / 85%)", {
       address: DEPLOYED.creditVault,
       abi: ABI.vault,
@@ -534,13 +490,11 @@ async function main() {
     });
   }
 
-  // -------------------------------------------------------------------------
-  // 2. Institutional LP Supplies Real cUSDCMock + Issues 1-Bit Position Passport
-  // -------------------------------------------------------------------------
-  console.log("\n=== Step 2: LP Mint, Wrap cUSDCMock, Deposit $25,000, Issue Passport #1 ===");
-  const LP_MINT = 50_000_000_000n; // 50,000 USDC
-  const LP_DEPOSIT = 25_000_000_000n; // 25,000 cUSDC
-  await sendWrite(actors.lp, "LP mint 50,000 USDCMock", {
+  // 2. Institutional LP Supplies Real cUSDCMock + Issues 1-Bit Position Passport #1
+  console.log("\n=== Step 2: LP Deposit $25,000 cUSDCMock & Issue Passport #1 ===");
+  const LP_MINT = 30_000_000_000n; // 30,000 USDC fresh wrap
+  const LP_DEPOSIT = 25_000_000_000n; // 25,000 cUSDC deposit
+  await sendWrite(actors.lp, "LP mint 30,000 USDCMock", {
     address: CANONICAL.usdcMock,
     abi: ABI.usdcMock,
     functionName: "mint",
@@ -552,24 +506,24 @@ async function main() {
     functionName: "approve",
     args: [CANONICAL.cUsdcMock, LP_MINT],
   });
-  await sendWrite(actors.lp, "LP wrap 50,000 USDCMock -> cUSDCMock", {
+  await sendWrite(actors.lp, "LP wrap 30,000 USDCMock -> cUSDCMock", {
     address: CANONICAL.cUsdcMock,
     abi: ABI.cUsdcMock,
     functionName: "wrap",
     args: [actors.lp.address, LP_MINT],
   });
-  await sendWrite(actors.lp, "LP setOperator(CreditVault) on cUSDCMock", {
+  await sendWrite(actors.lp, "LP setOperator(CreditVault v2) on cUSDCMock", {
     address: CANONICAL.cUsdcMock,
     abi: ABI.cUsdcMock,
     functionName: "setOperator",
     args: [DEPLOYED.creditVault, operatorExpiry],
   });
   {
-    const encLp = await actors.lp.sdk.encrypt({
+    const encLp = await encryptWithRetry(actors.lp, {
       values: [{ type: "euint64", value: LP_DEPOSIT }],
       contractAddress: DEPLOYED.creditVault,
       userAddress: actors.lp.address,
-    });
+    }, "LP depositLP");
     await sendWrite(actors.lp, "LP depositLP(25,000 cUSDCMock)", {
       address: DEPLOYED.creditVault,
       abi: ABI.vault,
@@ -593,44 +547,41 @@ async function main() {
     eventName: "PassportIssued",
   })[0];
   const lpPassportId = Number(lpPassportEv.args.passportId);
-  console.log(`  Issued LP Position Passport #${lpPassportId}`);
 
-  // -------------------------------------------------------------------------
-  // 3. Borrower1 Supplies 10 cWBNBMock, Borrows $2,500 cUSDCMock, Issues Solvency Passport
-  // -------------------------------------------------------------------------
+  // 3. Borrower1 Supplies 10 cWBNBMock, Borrows $2,500 cUSDCMock, Issues Solvency Passport #2
   console.log("\n=== Step 3: Borrower1 Collateral (10 cWBNB), Borrow ($2,500), Solvency Passport #2 ===");
-  const B1_COLLAT = 10_000_000n; // 10 WBNB (6 dec)
-  const B1_BORROW = 2_500_000_000n; // 2,500 USDC (6 dec)
-  await sendWrite(actors.borrower1, "Borrower1 mint 10 WBNBMock", {
+  const B1_COLLAT = 10_000_000n;
+  const B1_BORROW = 2_500_000_000n;
+  await sendWrite(actors.borrower1, "Borrower1 mint 10 WBNBMock (v2)", {
     address: DEPLOYED.wbnbMock,
     abi: ABI.wbnbMock,
     functionName: "mint",
     args: [actors.borrower1.address, B1_COLLAT],
   });
-  await sendWrite(actors.borrower1, "Borrower1 approve cWBNBMock", {
+  await sendWrite(actors.borrower1, "Borrower1 approve cWBNBMock (v2)", {
     address: DEPLOYED.wbnbMock,
     abi: ABI.wbnbMock,
     functionName: "approve",
     args: [DEPLOYED.cWbnbMock, B1_COLLAT],
   });
-  await sendWrite(actors.borrower1, "Borrower1 wrap 10 WBNBMock -> cWBNBMock", {
+  await sendWrite(actors.borrower1, "Borrower1 wrap 10 WBNBMock -> cWBNBMock (v2)", {
     address: DEPLOYED.cWbnbMock,
     abi: ABI.cWbnbMock,
     functionName: "wrap",
     args: [actors.borrower1.address, B1_COLLAT],
   });
-  await sendWrite(actors.borrower1, "Borrower1 setOperator(CreditVault) on cWBNBMock", {
+  await sendWrite(actors.borrower1, "Borrower1 setOperator(CreditVault v2) on cWBNBMock", {
     address: DEPLOYED.cWbnbMock,
     abi: ABI.cWbnbMock,
     functionName: "setOperator",
     args: [DEPLOYED.creditVault, operatorExpiry],
   });
   {
-    const encCol = await actors.borrower1.sdk.encrypt({
+    const encCol = await encryptWithRetry(actors.borrower1, {
       values: [{ type: "euint64", value: B1_COLLAT }],
       contractAddress: DEPLOYED.creditVault,
       userAddress: actors.borrower1.address,
-    });
+    }, "Borrower1 supplyCollateral");
     await sendWrite(actors.borrower1, "Borrower1 supplyCollateral(10 cWBNBMock)", {
       address: DEPLOYED.creditVault,
       abi: ABI.vault,
@@ -639,11 +590,11 @@ async function main() {
     });
   }
   {
-    const encBor = await actors.borrower1.sdk.encrypt({
+    const encBor = await encryptWithRetry(actors.borrower1, {
       values: [{ type: "euint64", value: B1_BORROW }],
       contractAddress: DEPLOYED.creditVault,
       userAddress: actors.borrower1.address,
-    });
+    }, "Borrower1 borrow");
     await sendWrite(actors.borrower1, "Borrower1 borrow(2,500 cUSDCMock) [Healthy]", {
       address: DEPLOYED.creditVault,
       abi: ABI.vault,
@@ -667,45 +618,67 @@ async function main() {
     eventName: "PassportIssued",
   })[0];
   const solvencyPassportId = Number(b1PassportEv.args.passportId);
-  console.log(`  Issued Borrower1 Solvency Passport #${solvencyPassportId}`);
 
-  // -------------------------------------------------------------------------
-  // 4. Borrower2 Oblivious Credit Line Proof (Borrow $1,500 OK, Over-Line +$1,000 Silent Zero)
-  // -------------------------------------------------------------------------
-  console.log("\n=== Step 4: Borrower2 Oblivious Credit Line ($1,500 OK -> +$1,000 Over-Line Silent Zero) ===");
-  const B2_COLLAT = 10_000_000n; // 10 WBNB
-  const B2_BORROW_OK = 1_500_000_000n; // $1,500 (within $2,000 oblivious ceiling)
-  const B2_BORROW_OVER = 1_000_000_000n; // +$1,000 (total $2,500 > $2,000 oblivious ceiling -> silent 0!)
-  await sendWrite(actors.borrower2, "Borrower2 mint 10 WBNBMock", {
+  // 3b. Empty Wallet Solvency Passport #3 (v2 P0 regression proof live on Chain 97!)
+  const emptyPassportRc = await sendWrite(
+    actors.verifier,
+    "Verifier (empty wallet, 0 collateral) proveSolvencyThreshold(>= 2.00x, Curator) [Passport #3 -> false]",
+    {
+      address: DEPLOYED.creditVault,
+      abi: ABI.vault,
+      functionName: "proveSolvencyThreshold",
+      args: [20_000n, actors.curator.address],
+    }
+  );
+  const emptyPassportEv = parseEventLogs({
+    abi: ABI.vault,
+    logs: emptyPassportRc.logs,
+    eventName: "PassportIssued",
+  })[0];
+  const emptyPassportId = Number(emptyPassportEv.args.passportId);
+
+  // 4. Borrower2 Oblivious Ceiling + Live Repayment Proof
+  console.log("\n=== Step 4: Borrower2 Oblivious Ceiling ($1,500 OK -> +$1,000 Silent Zero -> $200 Repay) ===");
+  const B2_COLLAT = 10_000_000n;
+  const B2_BORROW_OK = 1_500_000_000n;
+  const B2_BORROW_OVER = 1_000_000_000n;
+  const B2_REPAY = 200_000_000n;
+  await sendWrite(actors.borrower2, "Borrower2 mint 10 WBNBMock (v2)", {
     address: DEPLOYED.wbnbMock,
     abi: ABI.wbnbMock,
     functionName: "mint",
     args: [actors.borrower2.address, B2_COLLAT],
   });
-  await sendWrite(actors.borrower2, "Borrower2 approve cWBNBMock", {
+  await sendWrite(actors.borrower2, "Borrower2 approve cWBNBMock (v2)", {
     address: DEPLOYED.wbnbMock,
     abi: ABI.wbnbMock,
     functionName: "approve",
     args: [DEPLOYED.cWbnbMock, B2_COLLAT],
   });
-  await sendWrite(actors.borrower2, "Borrower2 wrap 10 WBNBMock -> cWBNBMock", {
+  await sendWrite(actors.borrower2, "Borrower2 wrap 10 WBNBMock -> cWBNBMock (v2)", {
     address: DEPLOYED.cWbnbMock,
     abi: ABI.cWbnbMock,
     functionName: "wrap",
     args: [actors.borrower2.address, B2_COLLAT],
   });
-  await sendWrite(actors.borrower2, "Borrower2 setOperator(CreditVault) on cWBNBMock", {
+  await sendWrite(actors.borrower2, "Borrower2 setOperator(CreditVault v2) on cWBNBMock", {
     address: DEPLOYED.cWbnbMock,
     abi: ABI.cWbnbMock,
     functionName: "setOperator",
     args: [DEPLOYED.creditVault, operatorExpiry],
   });
+  await sendWrite(actors.borrower2, "Borrower2 setOperator(CreditVault v2) on cUSDCMock", {
+    address: CANONICAL.cUsdcMock,
+    abi: ABI.cUsdcMock,
+    functionName: "setOperator",
+    args: [DEPLOYED.creditVault, operatorExpiry],
+  });
   {
-    const encCol = await actors.borrower2.sdk.encrypt({
+    const encCol = await encryptWithRetry(actors.borrower2, {
       values: [{ type: "euint64", value: B2_COLLAT }],
       contractAddress: DEPLOYED.creditVault,
       userAddress: actors.borrower2.address,
-    });
+    }, "Borrower2 supplyCollateral");
     await sendWrite(actors.borrower2, "Borrower2 supplyCollateral(10 cWBNBMock)", {
       address: DEPLOYED.creditVault,
       abi: ABI.vault,
@@ -714,11 +687,11 @@ async function main() {
     });
   }
   {
-    const encOk = await actors.borrower2.sdk.encrypt({
+    const encOk = await encryptWithRetry(actors.borrower2, {
       values: [{ type: "euint64", value: B2_BORROW_OK }],
       contractAddress: DEPLOYED.creditVault,
       userAddress: actors.borrower2.address,
-    });
+    }, "Borrower2 borrow ok");
     await sendWrite(actors.borrower2, "Borrower2 borrow(1,500 cUSDCMock) [Within Hidden Ceiling]", {
       address: DEPLOYED.creditVault,
       abi: ABI.vault,
@@ -727,11 +700,11 @@ async function main() {
     });
   }
   {
-    const encOver = await actors.borrower2.sdk.encrypt({
+    const encOver = await encryptWithRetry(actors.borrower2, {
       values: [{ type: "euint64", value: B2_BORROW_OVER }],
       contractAddress: DEPLOYED.creditVault,
       userAddress: actors.borrower2.address,
-    });
+    }, "Borrower2 borrow over");
     await sendWrite(
       actors.borrower2,
       "Borrower2 borrow(1,000 cUSDCMock) [Over Hidden $2k Ceiling -> Silent Zero]",
@@ -743,13 +716,24 @@ async function main() {
       }
     );
   }
+  {
+    const encRepay = await encryptWithRetry(actors.borrower2, {
+      values: [{ type: "euint64", value: B2_REPAY }],
+      contractAddress: DEPLOYED.creditVault,
+      userAddress: actors.borrower2.address,
+    }, "Borrower2 repay");
+    await sendWrite(actors.borrower2, "Borrower2 repay(200 cUSDCMock) [Principal/Interest Split]", {
+      address: DEPLOYED.creditVault,
+      abi: ABI.vault,
+      functionName: "repay",
+      args: [encRepay.encryptedValues[0], encRepay.inputProof],
+    });
+  }
 
-  // -------------------------------------------------------------------------
-  // 5. Keeper Healthy Liquidation Hunt Probe (Guardrail #2a: Silent Zero, No Revert)
-  // -------------------------------------------------------------------------
-  console.log("\n=== Step 5: Keeper Healthy Liquidation Hunt Probe (Must Silently Settle 0, No Revert) ===");
-  const KEEPER_MINT = 10_000_000_000n; // 10,000 USDC
-  await sendWrite(actors.keeper, "Keeper mint 10,000 USDCMock", {
+  // 5. Keeper Healthy Liquidation Hunt Probe (Silent Zero, No Revert)
+  console.log("\n=== Step 5: Keeper Healthy Liquidation Hunt Probe (Silent Zero, No Revert) ===");
+  const KEEPER_MINT = 5_000_000_000n; // +5,000 USDC fresh wrap
+  await sendWrite(actors.keeper, "Keeper mint 5,000 USDCMock", {
     address: CANONICAL.usdcMock,
     abi: ABI.usdcMock,
     functionName: "mint",
@@ -761,26 +745,43 @@ async function main() {
     functionName: "approve",
     args: [CANONICAL.cUsdcMock, KEEPER_MINT],
   });
-  await sendWrite(actors.keeper, "Keeper wrap 10,000 USDCMock -> cUSDCMock", {
+  await sendWrite(actors.keeper, "Keeper wrap 5,000 USDCMock -> cUSDCMock", {
     address: CANONICAL.cUsdcMock,
     abi: ABI.cUsdcMock,
     functionName: "wrap",
     args: [actors.keeper.address, KEEPER_MINT],
   });
-  await sendWrite(actors.keeper, "Keeper setOperator(CreditVault) on cUSDCMock", {
+  await sendWrite(actors.keeper, "Keeper setOperator(CreditVault v2) on cUSDCMock", {
     address: CANONICAL.cUsdcMock,
     abi: ABI.cUsdcMock,
     functionName: "setOperator",
     args: [DEPLOYED.creditVault, operatorExpiry],
   });
 
+  // Record exact Keeper cUSDCMock balance BEFORE healthy probe
+  console.log("  Reading Keeper cUSDCMock baseline before healthy probe...");
+  await sleep(10_000);
+  const keeperCusdcBeforeProbeH = await publicClient.readContract({
+    address: CANONICAL.cUsdcMock,
+    abi: ABI.cUsdcMock,
+    functionName: "confidentialBalanceOf",
+    args: [actors.keeper.address],
+  });
+  const keeperBaselineDec = await decryptWithRetry(
+    actors.keeper,
+    [{ encryptedValue: keeperCusdcBeforeProbeH, contractAddress: CANONICAL.cUsdcMock }],
+    "Keeper cUSDC baseline"
+  );
+  const keeperCusdcBaseline = BigInt(keeperBaselineDec[keeperCusdcBeforeProbeH]);
+  console.log(`  Keeper cUSDC baseline: ${keeperCusdcBaseline}`);
+
   let healthyLiqTx;
   {
-    const encProbe = await actors.keeper.sdk.encrypt({
+    const encProbe = await encryptWithRetry(actors.keeper, {
       values: [{ type: "euint64", value: 2_500_000_000n }],
       contractAddress: DEPLOYED.creditVault,
       userAddress: actors.keeper.address,
-    });
+    }, "Keeper healthy liquidate");
     const rc = await sendWrite(
       actors.keeper,
       "Keeper liquidate(Borrower1, $2,500 cap) [HEALTHY PROBE -> Silent Zero]",
@@ -801,7 +802,6 @@ async function main() {
     };
   }
 
-  // Wait briefly & decrypt Keeper's balances + Borrower1's position BEFORE shock to prove silent zero!
   console.log("  Waiting 12s for coprocessor evaluation before pre-shock KMS verification...");
   await sleep(12_000);
 
@@ -842,24 +842,23 @@ async function main() {
     liquidationTriggeredHandle: liq1TriggeredHandle,
     liquidationTriggeredClear: Boolean(curatorLiq1Dec[liq1TriggeredHandle]),
     keeperCusdcBalanceClear: BigInt(keeperPreDec[keeperUsdcHandlePre]).toString(),
+    keeperCusdcDeltaMicro: (BigInt(keeperPreDec[keeperUsdcHandlePre]) - keeperCusdcBaseline).toString(),
     keeperCwbnbBalanceClear: BigInt(keeperPreDec[keeperWbnbHandlePre]).toString(),
   };
   console.log("  Pre-shock healthy probe KMS proof:", preShockProof);
   if (
     preShockProof.liquidationTriggeredClear !== false ||
-    preShockProof.keeperCusdcBalanceClear !== KEEPER_MINT.toString() ||
+    preShockProof.keeperCusdcDeltaMicro !== "0" ||
     preShockProof.keeperCwbnbBalanceClear !== "0"
   ) {
     throw new Error(`Healthy probe invariant failed: ${JSON.stringify(preShockProof)}`);
   }
 
-  // -------------------------------------------------------------------------
-  // 6. Stress Price Shock ($220.00/BNB) -> KMS Public Breach Proof -> Real Liquidation -> Clear Shock
-  // -------------------------------------------------------------------------
+  // 6. Stress Price Shock ($220/BNB) -> KMS Public Breach Proof -> Real Liquidation -> Clear Shock
   console.log("\n=== Step 6: Stress Price Shock ($220/BNB) -> KMS Breach Check -> Real Liquidation ===");
-  const SHOCK_PRICE_CENTS = 22_000n; // $220.00 / BNB
+  const SHOCK_PRICE_CENTS = 22_000n;
   const LIQ_REPAY_CAP = 1_000_000_000n; // $1,000 cUSDC
-  const EXPECTED_SEIZED_CWBNB = (LIQ_REPAY_CAP * 10_500n) / (SHOCK_PRICE_CENTS * 100n); // 4,772,727 (4.772727 WBNB)
+  const EXPECTED_SEIZED_CWBNB = (LIQ_REPAY_CAP * 10_500n) / (SHOCK_PRICE_CENTS * 100n); // 4,772,727
 
   let shockedLiqTx;
   let breachProofReceipt = null;
@@ -873,7 +872,6 @@ async function main() {
       args: [SHOCK_PRICE_CENTS],
     });
 
-    // 6a. Real On-Chain KMS Public Threshold Proof (requestBreachCheck -> decryptPublicValues -> verifyBreachCheck)
     const reqBreachRc = await sendWrite(
       actors.curator,
       "Curator requestBreachCheck(Borrower1) [1-Bit KMS Public Proof]",
@@ -901,10 +899,7 @@ async function main() {
       "BreachCheck public decryption"
     );
     const clearIsUnderwater = Boolean(pubDec.clearValues[breachHandle]);
-    console.log(`  KMS Public Decryption result: isUnderwater=${clearIsUnderwater}`);
-    if (!clearIsUnderwater) {
-      throw new Error("Expected Borrower1 to be underwater under $220 price shock!");
-    }
+    if (!clearIsUnderwater) throw new Error("Expected Borrower1 underwater under $220 shock");
 
     const verifyRc = await sendWrite(
       actors.curator,
@@ -927,12 +922,11 @@ async function main() {
       verifyGasUsed: Number(verifyRc.gasUsed),
     };
 
-    // 6b. Keeper executes real liquidation against underwater Borrower1
-    const encLiq2 = await actors.keeper.sdk.encrypt({
+    const encLiq2 = await encryptWithRetry(actors.keeper, {
       values: [{ type: "euint64", value: LIQ_REPAY_CAP }],
       contractAddress: DEPLOYED.creditVault,
       userAddress: actors.keeper.address,
-    });
+    }, "Keeper shocked liquidate");
     const liq2Rc = await sendWrite(
       actors.keeper,
       "Keeper liquidate(Borrower1, $1,000 cap) [POST-SHOCK REAL LIQUIDATION]",
@@ -953,7 +947,6 @@ async function main() {
       expectedSeizedCwbnb: EXPECTED_SEIZED_CWBNB.toString(),
     };
   } finally {
-    // Guardrail #3: ALWAYS clear PriceShock so PriceOracleRouter returns to live Chainlink BNB/USD
     console.log("\n=== Step 7: Restoring Live Chainlink BNB/USD Oracle (clearPriceShock) ===");
     const clearRc = await sendWrite(
       actors.curator,
@@ -971,29 +964,23 @@ async function main() {
     };
   }
 
-  // Confirm live Chainlink oracle restored
   const [finalPriceCents, finalIsShocked, finalUpdatedAt] = await publicClient.readContract({
     address: DEPLOYED.priceOracleRouter,
     abi: ABI.oracle,
     functionName: "getPriceCents",
   });
   console.log(
-    `Final PriceOracleRouter state: $${(Number(finalPriceCents) / 100).toFixed(2)} (isShocked=${finalIsShocked}, updatedAt=${finalUpdatedAt})`
+    `Final PriceOracleRouter v2 state: $${(Number(finalPriceCents) / 100).toFixed(2)} (isShocked=${finalIsShocked}, updatedAt=${finalUpdatedAt})`
   );
-  if (finalIsShocked) {
-    throw new Error("CRITICAL: PriceOracleRouter is still shocked after clearPriceShock()!");
-  }
+  if (finalIsShocked) throw new Error("CRITICAL: PriceOracleRouter still shocked!");
 
-  // -------------------------------------------------------------------------
   // 8. Live Multi-Party KMS User Decryption Proofs + Negative ACL Denied Probes
-  // -------------------------------------------------------------------------
-  console.log("\n=== Step 8: Live Multi-Party KMS User Decryption & ACL Isolation Proofs ===");
-  console.log("  Waiting 15s for coprocessor settlement of post-shock liquidation handles...");
+  console.log("\n=== Step 8: Live Multi-Party KMS User Decryption & ACL Isolation Proofs (v2) ===");
   await sleep(15_000);
 
-  // Read all final on-chain ciphertext handles
   const [
     poolLiqH,
+    realizedIntH,
     totalLpH,
     totalCollatH,
     totalDebtH,
@@ -1008,13 +995,12 @@ async function main() {
     liq2TriggeredH,
     passport1,
     passport2,
-    lpCusdcH,
-    b1CusdcH,
-    b2CusdcH,
+    passport3,
     keeperCusdcH,
     keeperCwbnbH,
   ] = await Promise.all([
     publicClient.readContract({ address: DEPLOYED.creditVault, abi: ABI.vault, functionName: "getPoolLiquidity" }),
+    publicClient.readContract({ address: DEPLOYED.creditVault, abi: ABI.vault, functionName: "getRealizedInterestPool" }),
     publicClient.readContract({ address: DEPLOYED.creditVault, abi: ABI.vault, functionName: "getTotalLpDeposits" }),
     publicClient.readContract({ address: DEPLOYED.creditVault, abi: ABI.vault, functionName: "getTotalCollateral" }),
     publicClient.readContract({ address: DEPLOYED.creditVault, abi: ABI.vault, functionName: "getTotalDebt" }),
@@ -1029,9 +1015,7 @@ async function main() {
     publicClient.readContract({ address: DEPLOYED.creditVault, abi: ABI.vault, functionName: "getLiquidationTriggered", args: [2n] }),
     publicClient.readContract({ address: DEPLOYED.creditVault, abi: ABI.vault, functionName: "getPassport", args: [BigInt(lpPassportId)] }),
     publicClient.readContract({ address: DEPLOYED.creditVault, abi: ABI.vault, functionName: "getPassport", args: [BigInt(solvencyPassportId)] }),
-    publicClient.readContract({ address: CANONICAL.cUsdcMock, abi: ABI.cUsdcMock, functionName: "confidentialBalanceOf", args: [actors.lp.address] }),
-    publicClient.readContract({ address: CANONICAL.cUsdcMock, abi: ABI.cUsdcMock, functionName: "confidentialBalanceOf", args: [actors.borrower1.address] }),
-    publicClient.readContract({ address: CANONICAL.cUsdcMock, abi: ABI.cUsdcMock, functionName: "confidentialBalanceOf", args: [actors.borrower2.address] }),
+    publicClient.readContract({ address: DEPLOYED.creditVault, abi: ABI.vault, functionName: "getPassport", args: [BigInt(emptyPassportId)] }),
     publicClient.readContract({ address: CANONICAL.cUsdcMock, abi: ABI.cUsdcMock, functionName: "confidentialBalanceOf", args: [actors.keeper.address] }),
     publicClient.readContract({ address: DEPLOYED.cWbnbMock, abi: ABI.cWbnbMock, functionName: "confidentialBalanceOf", args: [actors.keeper.address] }),
   ]);
@@ -1044,14 +1028,16 @@ async function main() {
   const b1MaxLtvH = b1Profile[2];
   const b1LiqThreshH = b1Profile[3];
   const b2MaxLineH = b2Profile[1];
-  const passport1PassedH = passport1[5];
-  const passport2PassedH = passport2[5];
+  // v2 getPassport 7-tuple: [subject, verifier, kind, threshold, issuedAtBlock, issuedAtTimestamp, passed]
+  const passport1PassedH = passport1[6];
+  const passport2PassedH = passport2[6];
+  const passport3PassedH = passport3[6];
 
-  // Authorized KMS decryptions by each role
   const curatorDec = await decryptWithRetry(
     actors.curator,
     [
       { encryptedValue: poolLiqH, contractAddress: DEPLOYED.creditVault },
+      { encryptedValue: realizedIntH, contractAddress: DEPLOYED.creditVault },
       { encryptedValue: totalLpH, contractAddress: DEPLOYED.creditVault },
       { encryptedValue: totalCollatH, contractAddress: DEPLOYED.creditVault },
       { encryptedValue: totalDebtH, contractAddress: DEPLOYED.creditVault },
@@ -1060,17 +1046,15 @@ async function main() {
       { encryptedValue: b1LiqThreshH, contractAddress: DEPLOYED.creditVault },
       { encryptedValue: b2MaxLineH, contractAddress: DEPLOYED.creditVault },
       { encryptedValue: liq2TriggeredH, contractAddress: DEPLOYED.creditVault },
+      { encryptedValue: passport3PassedH, contractAddress: DEPLOYED.creditVault },
     ],
     "Curator vault & risk handles"
   );
 
   const lpDec = await decryptWithRetry(
     actors.lp,
-    [
-      { encryptedValue: lpBalH, contractAddress: DEPLOYED.creditVault },
-      { encryptedValue: lpCusdcH, contractAddress: CANONICAL.cUsdcMock },
-    ],
-    "LP balances"
+    [{ encryptedValue: lpBalH, contractAddress: DEPLOYED.creditVault }],
+    "LP vault balance"
   );
 
   const b1Dec = await decryptWithRetry(
@@ -1079,9 +1063,8 @@ async function main() {
       { encryptedValue: b1CollatH, contractAddress: DEPLOYED.creditVault },
       { encryptedValue: b1DebtH, contractAddress: DEPLOYED.creditVault },
       { encryptedValue: borrow1OkH, contractAddress: DEPLOYED.creditVault },
-      { encryptedValue: b1CusdcH, contractAddress: CANONICAL.cUsdcMock },
     ],
-    "Borrower1 position & balances"
+    "Borrower1 position"
   );
 
   const b2Dec = await decryptWithRetry(
@@ -1091,7 +1074,6 @@ async function main() {
       { encryptedValue: b2DebtH, contractAddress: DEPLOYED.creditVault },
       { encryptedValue: borrow2OkH, contractAddress: DEPLOYED.creditVault },
       { encryptedValue: borrow3OkH, contractAddress: DEPLOYED.creditVault },
-      { encryptedValue: b2CusdcH, contractAddress: CANONICAL.cUsdcMock },
     ],
     "Borrower2 position & oblivious ceiling receipts"
   );
@@ -1114,10 +1096,13 @@ async function main() {
     "Verifier 1-bit Passports"
   );
 
-  // Strict fail-closed assertions on all decrypted clear values
+  const keeperPostShockCusdc = BigInt(keeperDec[keeperCusdcH]);
+  const keeperPostShockDelta = keeperPostShockCusdc - keeperCusdcBaseline;
+
   const authorizedProofs = {
     curator: {
       poolLiquidityMicro: BigInt(curatorDec[poolLiqH]).toString(),
+      realizedInterestPoolMicro: BigInt(curatorDec[realizedIntH]).toString(),
       totalLpDepositsMicro: BigInt(curatorDec[totalLpH]).toString(),
       totalCollateralMicro: BigInt(curatorDec[totalCollatH]).toString(),
       totalDebtMicro: BigInt(curatorDec[totalDebtH]).toString(),
@@ -1127,45 +1112,53 @@ async function main() {
       borrower2MaxCreditLineMicro: BigInt(curatorDec[b2MaxLineH]).toString(),
       liquidation1Triggered: preShockProof.liquidationTriggeredClear,
       liquidation2Triggered: Boolean(curatorDec[liq2TriggeredH]),
+      passport3EmptyWalletPassed: Boolean(curatorDec[passport3PassedH]),
     },
     lp: {
       vaultLpBalanceMicro: BigInt(lpDec[lpBalH]).toString(),
-      walletCusdcBalanceMicro: BigInt(lpDec[lpCusdcH]).toString(),
     },
     borrower1: {
       postLiquidationCollateralMicro: BigInt(b1Dec[b1CollatH]).toString(),
       postLiquidationDebtMicro: BigInt(b1Dec[b1DebtH]).toString(),
       borrow1Approved: Boolean(b1Dec[borrow1OkH]),
-      walletCusdcBalanceMicro: BigInt(b1Dec[b1CusdcH]).toString(),
     },
     borrower2: {
       collateralMicro: BigInt(b2Dec[b2CollatH]).toString(),
       debtMicro: BigInt(b2Dec[b2DebtH]).toString(),
       borrow2WithinCeilingApproved: Boolean(b2Dec[borrow2OkH]),
       borrow3OverCeilingApproved: Boolean(b2Dec[borrow3OkH]),
-      walletCusdcBalanceMicro: BigInt(b2Dec[b2CusdcH]).toString(),
     },
     keeper: {
       preShockCusdcBalanceMicro: preShockProof.keeperCusdcBalanceClear,
       preShockCwbnbBalanceMicro: preShockProof.keeperCwbnbBalanceClear,
-      postShockCusdcBalanceMicro: BigInt(keeperDec[keeperCusdcH]).toString(),
+      postShockCusdcBalanceMicro: keeperPostShockCusdc.toString(),
+      postShockCusdcDeltaMicro: keeperPostShockDelta.toString(),
       postShockCwbnbBalanceMicro: BigInt(keeperDec[keeperCwbnbH]).toString(),
       expectedSeizedCwbnbMicro: EXPECTED_SEIZED_CWBNB.toString(),
     },
     verifier: {
       passport1LpMin10kId: lpPassportId,
+      passport1IssuedAtBlock: Number(passport1[4]),
+      passport1IssuedAtTimestamp: Number(passport1[5]),
       passport1LpMin10kHandle: passport1PassedH,
       passport1LpMin10kPassed: Boolean(verifierDec[passport1PassedH]),
       passport2Borrower1Solvency150xId: solvencyPassportId,
+      passport2IssuedAtBlock: Number(passport2[4]),
+      passport2IssuedAtTimestamp: Number(passport2[5]),
       passport2Borrower1Solvency150xHandle: passport2PassedH,
       passport2Borrower1Solvency150xPassed: Boolean(verifierDec[passport2PassedH]),
+      passport3EmptyWalletSolvencyId: emptyPassportId,
+      passport3IssuedAtBlock: Number(passport3[4]),
+      passport3IssuedAtTimestamp: Number(passport3[5]),
+      passport3EmptyWalletHandle: passport3PassedH,
+      passport3EmptyWalletPassed: Boolean(curatorDec[passport3PassedH]),
     },
   };
 
-  console.log("\nAuthorized KMS Decryption Proofs:");
+  console.log("\nAuthorized KMS Decryption Proofs (v2):");
   console.log(JSON.stringify(authorizedProofs, null, 2));
 
-  // Verify mathematical invariants on live Chain 97 decrypted outputs
+  // Fail-closed mathematical assertions
   if (authorizedProofs.curator.liquidation2Triggered !== true) {
     throw new Error("Expected liquidation #2 to trigger under $220 shock!");
   }
@@ -1174,26 +1167,31 @@ async function main() {
       `Expected Keeper seized cWBNB ${EXPECTED_SEIZED_CWBNB}, got ${authorizedProofs.keeper.postShockCwbnbBalanceMicro}`
     );
   }
-  if (authorizedProofs.keeper.postShockCusdcBalanceMicro !== (KEEPER_MINT - LIQ_REPAY_CAP).toString()) {
-    throw new Error(
-      `Expected Keeper remaining cUSDC ${KEEPER_MINT - LIQ_REPAY_CAP}, got ${authorizedProofs.keeper.postShockCusdcBalanceMicro}`
-    );
+  if (keeperPostShockDelta !== -LIQ_REPAY_CAP) {
+    throw new Error(`Expected Keeper cUSDC delta ${-LIQ_REPAY_CAP}, got ${keeperPostShockDelta}`);
   }
   if (
     authorizedProofs.borrower2.borrow2WithinCeilingApproved !== true ||
     authorizedProofs.borrower2.borrow3OverCeilingApproved !== false ||
-    authorizedProofs.borrower2.debtMicro !== B2_BORROW_OK.toString()
+    authorizedProofs.borrower2.debtMicro !== (B2_BORROW_OK - B2_REPAY).toString()
   ) {
-    throw new Error("Borrower2 oblivious credit ceiling invariant failed!");
+    throw new Error("Borrower2 oblivious ceiling / repayment invariant failed!");
   }
   if (
     authorizedProofs.verifier.passport1LpMin10kPassed !== true ||
-    authorizedProofs.verifier.passport2Borrower1Solvency150xPassed !== true
+    authorizedProofs.verifier.passport2Borrower1Solvency150xPassed !== true ||
+    authorizedProofs.verifier.passport3EmptyWalletPassed !== false
   ) {
-    throw new Error("Verifier 1-bit Passport decryption invariant failed!");
+    throw new Error("Passport verification invariant failed!");
+  }
+  // Exact conservation: poolLiquidity ($22,200) + totalDebt ($2,800) == totalLpDeposits ($25,000)
+  if (
+    BigInt(authorizedProofs.curator.poolLiquidityMicro) + BigInt(authorizedProofs.curator.totalDebtMicro) !==
+    BigInt(authorizedProofs.curator.totalLpDepositsMicro)
+  ) {
+    throw new Error("Vault accounting conservation check failed!");
   }
 
-  // Negative / Adversarial ACL Denied Probes (On-Chain ACL.persistAllowed == false + Live KMS Rejection)
   async function probeAclDenied(actor, label, handle, contractAddress) {
     const aclAllowed = await publicClient.readContract({
       address: CANONICAL.acl,
@@ -1212,9 +1210,7 @@ async function main() {
       errorMessage = (err?.message || String(err)).slice(0, 200);
     }
     if (aclAllowed !== false || !kmsRejected) {
-      throw new Error(
-        `SECURITY FAILURE: ${label} was NOT denied! aclAllowed=${aclAllowed}, kmsRejected=${kmsRejected}`
-      );
+      throw new Error(`SECURITY FAILURE: ${label} was NOT denied!`);
     }
     console.log(`  [ACL DENIED VERIFIED] ${label} | persistAllowed=false | ${errorName}`);
     return {
@@ -1240,13 +1236,13 @@ async function main() {
     ),
     await probeAclDenied(
       actors.keeper,
-      "Keeper decrypts Borrower1 collateral (Anti-Hunting Opacity)",
+      "Keeper decrypts Borrower1 collateral (Position Opacity)",
       b1CollatH,
       DEPLOYED.creditVault
     ),
     await probeAclDenied(
       actors.keeper,
-      "Keeper decrypts Borrower1 debt (Anti-Hunting Opacity)",
+      "Keeper decrypts Borrower1 debt (Position Opacity)",
       b1DebtH,
       DEPLOYED.creditVault
     ),
@@ -1270,16 +1266,14 @@ async function main() {
     ),
   ];
 
-  // Capture final deployer tBNB balance
   const finalDeployerBal = await publicClient.getBalance({ address: actors.curator.address });
-
-  // Build final evidence/phase2/DEPLOYMENTS.json (ZERO private keys!)
   const evidenceDir = path.join(ROOT_DIR, "evidence", "phase2");
   fs.mkdirSync(evidenceDir, { recursive: true });
 
   const deploymentsJson = toJsonSafe({
     protocol: "BasaltCredit",
-    phase: "Phase 2 — Live BSC Testnet Deployment, Sourcify Verification & Multi-Party KMS Proofs",
+    version: "v2 (Phase 4.5 P0 Audit Remediated)",
+    phase: "Phase 4.5 — V2 Live BSC Testnet Deployment, Sourcify Verification & Multi-Party KMS Proofs",
     generatedAtUtc: new Date().toISOString(),
     network: {
       name: "BNB Smart Chain Testnet",
@@ -1290,7 +1284,6 @@ async function main() {
     },
     canonicalChain97: CANONICAL,
     deployedContracts: DEPLOY_RECEIPTS,
-    // Public addresses ONLY (private keys are strictly isolated in gitignored .env / .env.seeded)
     seededActorsPublic: {
       curator: actors.curator.address,
       lp: actors.lp.address,
@@ -1319,13 +1312,14 @@ async function main() {
         ...shockedLiqTx,
         liquidationTriggeredHandle: liq2TriggeredH,
         liquidationTriggeredClear: authorizedProofs.curator.liquidation2Triggered,
-        keeperCusdcDeltaMicro: (-LIQ_REPAY_CAP).toString(),
+        keeperCusdcDeltaMicro: keeperPostShockDelta.toString(),
         keeperCwbnbSeizedMicro: authorizedProofs.keeper.postShockCwbnbBalanceMicro,
       },
     },
     onChainKmsBreachProof: breachProofReceipt,
     handlesSnapshot: {
       poolLiquidity: poolLiqH,
+      realizedInterestPool: realizedIntH,
       totalLpDeposits: totalLpH,
       totalCollateral: totalCollatH,
       totalDebt: totalDebtH,
@@ -1340,6 +1334,7 @@ async function main() {
       liquidation2Triggered: liq2TriggeredH,
       passport1LpMin10k: passport1PassedH,
       passport2Borrower1Solvency150x: passport2PassedH,
+      passport3EmptyWalletSolvency: passport3PassedH,
     },
     authorizedKmsDecryptions: authorizedProofs,
     aclDeniedProbes,
@@ -1349,10 +1344,9 @@ async function main() {
 
   const outPath = path.join(evidenceDir, "DEPLOYMENTS.json");
   fs.writeFileSync(outPath, JSON.stringify(deploymentsJson, null, 2) + "\n", "utf8");
-  console.log(`\nWrote Phase 2 live deployment & KMS receipt to: ${outPath}`);
+  console.log(`\nWrote v2 live deployment & KMS receipt to: ${outPath}`);
   console.log(`Total seeded txs: ${txLog.length} | Deployer remaining tBNB: ${formatEther(finalDeployerBal)}`);
 
-  // Cleanly dispose SDK instances and exit (prevents lingering WASM/keepalive handles)
   for (const a of Object.values(actors)) {
     try {
       a.sdk.dispose?.();
@@ -1364,6 +1358,6 @@ async function main() {
 }
 
 main().catch((err) => {
-  console.error("\nFATAL ERROR in Phase 2 seeding:", err);
+  console.error("\nFATAL ERROR in v2 seeding:", err);
   process.exit(1);
 });

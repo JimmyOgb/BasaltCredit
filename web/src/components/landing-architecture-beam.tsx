@@ -84,14 +84,14 @@ export function LandingArchitectureBeam() {
               </span>
             </div>
             <p className="mt-2 text-[11px] leading-relaxed text-white/75">
-              Branchless anti-liquidation-hunting engine. Healthy probes silently settle{" "}
+              No public liquidation price or position sizes on-chain. Healthy probes silently settle{" "}
               <span className="font-mono text-white">0</span> with zero revert leak; underwater
-              positions settle atomically in ERC-7984 tokens.
+              positions settle atomically in ERC-7984 tokens with bad-debt keeper capping.
             </p>
             <div className="mt-3 grid grid-cols-2 gap-2 border-t border-white/15 pt-2.5 font-mono text-[10px] tnum">
               <div>
-                <div className="text-white/55">TX HCU PEAK</div>
-                <div className="text-white">7.58M / 20M</div>
+                <div className="text-white/55">TX HCU PEAK (V2)</div>
+                <div className="text-white">10.53M / 20M</div>
               </div>
               <div>
                 <div className="text-white/55">HEALTHY PROBE</div>

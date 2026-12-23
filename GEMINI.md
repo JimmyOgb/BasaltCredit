@@ -26,7 +26,7 @@
   - `curator` (Risk Curator / Underwriter): configures encrypted per-borrower `maxCreditLine`, `maxLtvBps`, `liqThresholdBps`, manages stress-test oracle shock mode, and can decrypt vault-level risk handles.
   - `lp` (Institutional Lender): deposits/withdraws real `cUSDCMock`, decrypts own encrypted LP balance & yield, and issues 1-bit LP Position Passports (`proveMinPosition`).
   - `borrower`: supplies/withdraws real `cWBNBMock`, borrows/repays `cUSDCMock` **without** ACL read access to `maxCreditLine` / `maxLtvBps` / `liqThresholdBps` (oblivious underwriting ceiling), decrypts own collateral & debt, and issues 1-bit Solvency Passports (`proveSolvencyThreshold`).
-  - `keeper` (Liquidator / Hunter): submits liquidation attempts against any borrower; learns **nothing** about collateral, debt, LTV, or liquidation price on healthy positions (silent zero transfer, zero revert).
+  - `keeper` (Liquidator / Hunter): submits liquidation attempts against any borrower; no public liquidation price or position sizes are exposed on-chain (healthy probes silently settle `0` with zero revert; keepers can infer whether a liquidation settled only from their own post-tx balance delta).
   - Support a **1-Wallet Judge Sandbox** workflow on `/app` (single wallet acting across roles) while defaulting `/proof` to a real multi-wallet seeded Chain 97 deployment proving `ACL Denied` isolation.
 - **Actual-Moved Custody & Payout Accounting (`ReentrancyGuard`):**
   - Before every `confidentialTransfer` / `confidentialTransferFrom`, call `FHE.allowTransient(amount, address(token))`.
@@ -63,7 +63,11 @@
 - **Phase 0.6 & 1A (Current):** Lock `PIVOT_SPEC.md`, scaffold Foundry workspace, implement `WBNBMock`, `cWBNBMock`, `PriceOracleRouter` (Chainlink BNB/USD + Stress Shock), `CreditVault`, `goldsky/pipeline.yaml`, full Foundry unit + adversarial + `lastHCU()` test suite, and `fhevm-lint.js` 0-error gate.
 - **Phase 2:** Live BSC Testnet (`97`) deployment (`--legacy --gas-price 1gwei`), Sourcify/BscScan verification, and seeded end-to-end proof transactions (LP deposit, Collateral supply, Healthy Borrow, Blocked Liquidation Hunt returning silent `0`, Stress Price Shock + Real Liquidation, 1-Bit Solvency Passport) with verified tx receipts in `evidence/`.
 - **Phase 3:** Next.js frontend matching the Editorial Fintech design system (`/` Landing, `/app` 1-Wallet Judge Sandbox + Role Tabs, `/proof` Wallet-Free Live Chain 97 Proof Explorer + Goldsky Back-Office Panel), responsive audit (`1440x900` & `390x844`), Vercel deploy.
-- **Phase 4:** Complete `README.md`, 3-minute demo script/video, X launch thread (`@zama`, `@BNBCHAIN`, `#ZamaDeveloperProgram`), and Honesty Audit.
+- **Live V2 Deployed Contracts (BSC Testnet Chain ID 97 — Sourcify v2 `exact_match`):**
+  - `WBNBMock` (v2): `0xd65b5Bfd3132a6Be858e7B75e6358DB53F98cF20` (Block `150077423`)
+  - `cWBNBMock` (v2): `0xFf200F2cB3e92E0c2e4Ec009aA9D70b4Ae105E73` (Block `150077423`)
+  - `PriceOracleRouter` (v2): `0x2AF7038Cbd2e1940D61C9D4FE15293d5C93dc5D3` (Block `150077423`)
+  - `CreditVault` (v2): `0x14FCc69FD5d591D198311197221a1B2BeF3593FE` (Block `150077425`)
 
 ## Mandatory Quality Gates
 - `node .tools/fhevm-skill/scripts/fhevm-lint.js` reports 0 errors on all Solidity files after every edit.

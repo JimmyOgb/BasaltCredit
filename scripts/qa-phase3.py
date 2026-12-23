@@ -48,6 +48,8 @@ def main():
             browser = p.chromium.launch(headless=True, channel="chrome")
         except Exception:
             browser = p.chromium.launch(headless=True)
+        # Allow Windows Chromium network service to settle after cold launch
+        time.sleep(2.5)
 
         for vp_name, vp in VIEWPORTS:
             context = browser.new_context(viewport=vp)

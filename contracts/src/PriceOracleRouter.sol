@@ -12,13 +12,12 @@ contract PriceOracleRouter {
 
     IAggregatorV3 public immutable chainlinkFeed;
     uint8 public immutable feedDecimals;
-    address public curator;
+    address public immutable curator;
     uint256 public maxStalePeriod;
 
     bool public stressShockActive;
     uint64 public shockPriceCents;
 
-    event CuratorUpdated(address indexed previousCurator, address indexed newCurator);
     event MaxStalePeriodUpdated(uint256 previousPeriod, uint256 newPeriod);
     event PriceShockSet(uint64 shockPriceCents, uint256 timestamp);
     event PriceShockCleared(uint256 timestamp);
@@ -26,6 +25,7 @@ contract PriceOracleRouter {
     error OnlyCurator();
     error InvalidAddress();
     error InvalidPrice(uint256 rawPrice);
+    error StaleOracleRound(uint80 roundId, uint80 answeredInRound);
     error StaleOraclePrice(uint256 updatedAt, uint256 currentTime);
     error InvalidStalePeriod();
 
@@ -51,9 +51,14 @@ contract PriceOracleRouter {
             return (shockPriceCents, true, block.timestamp);
         }
 
-        (, int256 answer, , uint256 roundUpdatedAt, ) = chainlinkFeed.latestRoundData();
+        (uint80 roundId, int256 answer, , uint256 roundUpdatedAt, uint80 answeredInRound) =
+            chainlinkFeed.latestRoundData();
         if (answer <= 0) revert InvalidPrice(0);
-        if (roundUpdatedAt == 0 || block.timestamp > roundUpdatedAt + maxStalePeriod) {
+        if (answeredInRound < roundId) revert StaleOracleRound(roundId, answeredInRound);
+        if (
+            roundUpdatedAt == 0 || roundUpdatedAt > block.timestamp
+                || block.timestamp > roundUpdatedAt + maxStalePeriod
+        ) {
             revert StaleOraclePrice(roundUpdatedAt, block.timestamp);
         }
 
@@ -94,12 +99,5 @@ contract PriceOracleRouter {
         uint256 prev = maxStalePeriod;
         maxStalePeriod = newMaxStalePeriod;
         emit MaxStalePeriodUpdated(prev, newMaxStalePeriod);
-    }
-
-    function transferCurator(address newCurator) external onlyCurator {
-        if (newCurator == address(0)) revert InvalidAddress();
-        address prev = curator;
-        curator = newCurator;
-        emit CuratorUpdated(prev, newCurator);
     }
 }

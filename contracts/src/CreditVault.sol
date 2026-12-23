@@ -7,13 +7,20 @@ import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol
 import {IERC7984} from "@openzeppelin/confidential-contracts/interfaces/IERC7984.sol";
 import {PriceOracleRouter} from "./PriceOracleRouter.sol";
 
-/// @title CreditVault (BasaltCredit)
+/// @title CreditVault (BasaltCredit v2)
 /// @notice Confidential Private Credit & Anti-Liquidation-Hunting Yield Vault on BNB Smart Chain Testnet (Chain ID 97).
 ///         - Dual real ERC-7984 custody: cUSDCMock (LP liquidity / debt) + cWBNBMock (borrower collateral).
-///         - Split-role oblivious underwriting: Curator sets encrypted borrower credit ceilings & LTV thresholds
-///           without granting ACL read access to borrowers or keepers.
-///         - Branchless anti-liquidation-hunting engine: healthy liquidation probes silently transfer 0 with no revert.
-///         - 1-bit Selective-Disclosure Solvency & Position Passports (FHE.ge -> isolated ebool ACL).
+///         - Realized-interest-backed LP accounting: LPs NEVER accrue unbacked time-based yield; LP payouts are
+///           strictly bounded by actual principal cash (_poolPrincipalCash) + realized borrower interest repaid
+///           (_realizedInterestPool).
+///         - Fixed hourly accrual steps with encrypted remainder accumulator: prevents interest erasure via
+///           frequent zero-amount borrows/interactions.
+///         - Pre-transfer capacity capping on depositLP & supplyCollateral: excess tokens never enter vault custody.
+///         - Branchless anti-liquidation-hunting engine: healthy probes silently settle 0 with no revert; severe
+///           bad-debt liquidations cap keeper repayment at the bonus-discounted collateral value so keepers never
+///           overpay (any unpaid debt after collateral exhaustion remains on-book as explicit bad-debt residual).
+///         - 1-bit Selective-Disclosure Solvency & LP Position Passports with nonzero collateral guard and
+///           point-in-time block/timestamp metadata.
 contract CreditVault is ZamaBscConfig, ReentrancyGuard {
     // -------------------------------------------------------------------------
     // Constants (Overflow-Proof uint64 Bounds)
@@ -22,11 +29,14 @@ contract CreditVault is ZamaBscConfig, ReentrancyGuard {
     uint64 public constant MAX_DEBT = 1_000_000 * 1e6; // 1,000,000 USDC (6 dec)
     uint64 public constant MAX_LTV_BPS = 9_000; // 90.00% max borrow LTV
     uint64 public constant MAX_LIQ_THRESHOLD_BPS = 9_500; // 95.00% max liquidation LTV
-    uint64 public constant MAX_APR_BPS = 5_000; // 50.00% max annual APR
+    uint64 public constant MAX_APR_BPS = 2_000; // 20.00% max APR (guarantees 1e12 * 2000 * 8760 < uint64.max)
     uint64 public constant LIQ_BONUS_BPS = 10_500; // 5.00% liquidation bonus
     uint64 public constant BPS_DENOM = 10_000;
     uint64 public constant MAX_HEALTH_THRESHOLD_BPS = 100_000; // 10.00x max passport check
-    uint256 public constant SECONDS_PER_YEAR = 365 days;
+
+    uint256 public constant ACCRUAL_STEP = 1 hours;
+    uint256 public constant HOURS_PER_YEAR = 8_760; // 365 days / 1 hour
+    uint64 public constant INTEREST_DENOM = 87_600_000; // BPS_DENOM (10_000) * HOURS_PER_YEAR (8_760)
 
     uint8 public constant PASSPORT_SOLVENCY = 1;
     uint8 public constant PASSPORT_MIN_LP = 2;
@@ -43,8 +53,11 @@ contract CreditVault is ZamaBscConfig, ReentrancyGuard {
 
     struct Position {
         euint64 collateral; // micro-WBNB held in cWBNBMock
-        euint64 debt; // micro-USDC owed in cUSDCMock
-        uint256 lastAccrued;
+        euint64 debt; // total micro-USDC owed (debtPrincipal + accruedInterest, cached for views)
+        euint64 debtPrincipal; // micro-USDC principal owed
+        euint64 accruedInterest; // micro-USDC unpaid accrued interest
+        euint64 debtRemainder; // sub-unit hourly interest remainder (< 87_600_000)
+        uint256 lastAccrued; // last hourly accrual boundary timestamp
     }
 
     struct Passport {
@@ -52,7 +65,8 @@ contract CreditVault is ZamaBscConfig, ReentrancyGuard {
         address verifier;
         uint8 kind;
         uint64 threshold;
-        uint256 issuedAt;
+        uint64 issuedAtBlock;
+        uint64 issuedAtTimestamp;
         ebool passed;
     }
 
@@ -71,25 +85,24 @@ contract CreditVault is ZamaBscConfig, ReentrancyGuard {
     IERC7984 public immutable cUSDC;
     IERC7984 public immutable cWBNB;
     PriceOracleRouter public immutable oracle;
+    address public immutable curator;
 
-    address public curator;
     uint64 public borrowAprBps;
-    uint64 public lpYieldAprBps;
 
     // Handle-isolated zero initialized via FHE.sub(x, x) on first encrypted state write
     euint64 private _vaultZero;
 
     // Encrypted vault-level ledgers (curator-only ACL)
-    euint64 private _poolLiquidity;
-    euint64 private _totalLpDeposits;
-    euint64 private _totalCollateral;
-    euint64 private _totalDebt;
+    euint64 private _poolPrincipalCash; // real cUSDCMock principal cash available for borrows / LP principal withdrawals
+    euint64 private _realizedInterestPool; // real cUSDCMock interest repaid by borrowers/keepers, backing LP yield
+    euint64 private _totalLpDeposits; // total LP principal deposits outstanding
+    euint64 private _totalCollateral; // total borrower cWBNBMock collateral held
+    euint64 private _totalDebt; // total borrower debt (principal + accrued interest)
 
-    // Per-LP encrypted deposits (LP + curator ACL)
+    // Per-LP encrypted principal deposits (LP + curator ACL)
     mapping(address => euint64) private _lpBalances;
-    mapping(address => uint256) public lpLastAccrued;
 
-    // Default baseline risk profile (curator-only ACL) for seamless 1-wallet sandbox onboarding,
+    // Default baseline risk profile (curator-only ACL) for 1-wallet sandbox onboarding,
     // plus per-borrower institutional overrides (curator-only ACL) & positions (borrower + curator ACL).
     RiskProfile private _defaultRiskProfile;
     mapping(address => RiskProfile) private _riskProfiles;
@@ -110,8 +123,7 @@ contract CreditVault is ZamaBscConfig, ReentrancyGuard {
     // -------------------------------------------------------------------------
     // Events (Public metadata only — ZERO plaintext encrypted amounts)
     // -------------------------------------------------------------------------
-    event CuratorUpdated(address indexed previousCurator, address indexed newCurator);
-    event RatesUpdated(uint64 borrowAprBps, uint64 lpYieldAprBps);
+    event BorrowAprUpdated(uint64 previousAprBps, uint64 newAprBps);
     event DefaultRiskProfileConfigured(address indexed curator);
     event RiskProfileConfigured(address indexed borrower, address indexed curator);
     event BackofficeTokenViewDelegated(address indexed token, address indexed delegate, uint64 expirationDate);
@@ -134,7 +146,9 @@ contract CreditVault is ZamaBscConfig, ReentrancyGuard {
         address indexed subject,
         address indexed verifier,
         uint8 kind,
-        uint64 threshold
+        uint64 threshold,
+        uint64 issuedAtBlock,
+        uint64 issuedAtTimestamp
     );
     event BreachCheckRequested(bytes32 indexed checkId, address indexed borrower, bytes32 handle, uint64 priceCents);
     event BreachCheckVerified(bytes32 indexed checkId, address indexed borrower, bool isUnderwater);
@@ -168,13 +182,12 @@ contract CreditVault is ZamaBscConfig, ReentrancyGuard {
         address cWBNB_,
         address oracle_,
         address curator_,
-        uint64 borrowAprBps_,
-        uint64 lpYieldAprBps_
+        uint64 borrowAprBps_
     ) {
         if (cUSDC_ == address(0) || cWBNB_ == address(0) || oracle_ == address(0) || curator_ == address(0)) {
             revert InvalidAddress();
         }
-        if (borrowAprBps_ > MAX_APR_BPS || lpYieldAprBps_ > borrowAprBps_) {
+        if (borrowAprBps_ > MAX_APR_BPS) {
             revert InvalidRates();
         }
 
@@ -183,7 +196,6 @@ contract CreditVault is ZamaBscConfig, ReentrancyGuard {
         oracle = PriceOracleRouter(oracle_);
         curator = curator_;
         borrowAprBps = borrowAprBps_;
-        lpYieldAprBps = lpYieldAprBps_;
     }
 
     // -------------------------------------------------------------------------
@@ -235,6 +247,13 @@ contract CreditVault is ZamaBscConfig, ReentrancyGuard {
         emit BackofficeTokenViewRevoked(token, delegate);
     }
 
+    function setBorrowApr(uint64 newBorrowAprBps) external onlyCurator {
+        if (newBorrowAprBps > MAX_APR_BPS) revert InvalidRates();
+        uint64 prev = borrowAprBps;
+        borrowAprBps = newBorrowAprBps;
+        emit BorrowAprUpdated(prev, newBorrowAprBps);
+    }
+
     function _writeRiskProfile(
         RiskProfile storage profile,
         externalEuint64 encMaxCreditLine,
@@ -272,47 +291,37 @@ contract CreditVault is ZamaBscConfig, ReentrancyGuard {
         }
     }
 
-    function setRates(uint64 newBorrowAprBps, uint64 newLpYieldAprBps) external onlyCurator {
-        if (newBorrowAprBps > MAX_APR_BPS || newLpYieldAprBps > newBorrowAprBps) revert InvalidRates();
-        borrowAprBps = newBorrowAprBps;
-        lpYieldAprBps = newLpYieldAprBps;
-        emit RatesUpdated(newBorrowAprBps, newLpYieldAprBps);
-    }
-
-    function transferCurator(address newCurator) external onlyCurator notVault(newCurator) {
-        address prev = curator;
-        curator = newCurator;
-        if (FHE.isInitialized(_poolLiquidity)) FHE.allow(_poolLiquidity, newCurator);
-        if (FHE.isInitialized(_totalLpDeposits)) FHE.allow(_totalLpDeposits, newCurator);
-        if (FHE.isInitialized(_totalCollateral)) FHE.allow(_totalCollateral, newCurator);
-        if (FHE.isInitialized(_totalDebt)) FHE.allow(_totalDebt, newCurator);
-        emit CuratorUpdated(prev, newCurator);
-    }
-
     // -------------------------------------------------------------------------
-    // Institutional LP Yield Pool (Real cUSDCMock ERC-7984 Custody)
+    // Institutional LP Yield Pool (Strictly Realized-Interest-Backed Custody)
     // -------------------------------------------------------------------------
 
-    /// @notice Deposits real cUSDCMock into the confidential credit pool. Credits strictly the actual
-    ///         transferred handle returned by cUSDCMock.confidentialTransferFrom.
+    /// @notice Deposits real cUSDCMock into the confidential credit pool. Pre-caps transfer amount to remaining
+    ///         per-LP and vault-wide MAX_DEBT capacity BEFORE pulling tokens so excess tokens never enter custody
+    ///         uncredited, then credits strictly the actual returned ERC-7984 handle.
     function depositLP(externalEuint64 encAmount, bytes calldata inputProof) external nonReentrant notVault(msg.sender) {
         FHE.cleanTransientStorage();
 
         euint64 reqAmount = FHE.fromExternal(encAmount, inputProof);
         _ensureVaultZero(reqAmount);
 
-        FHE.allowTransient(reqAmount, address(cUSDC));
-        euint64 actualIn = cUSDC.confidentialTransferFrom(msg.sender, address(this), reqAmount);
+        euint64 currentBal = _getOrZero(_lpBalances[msg.sender]);
+        euint64 currentTotalLp = _getOrZero(_totalLpDeposits);
 
-        euint64 currentBal = _accrueLpYield(msg.sender);
-        euint64 newLpBal = _safeAdd(currentBal, actualIn);
+        euint64 remUser = FHE.select(FHE.le(currentBal, MAX_DEBT), FHE.sub(MAX_DEBT, currentBal), _vaultZero);
+        euint64 remTotal = FHE.select(FHE.le(currentTotalLp, MAX_DEBT), FHE.sub(MAX_DEBT, currentTotalLp), _vaultZero);
+        euint64 cappedReq = FHE.min(reqAmount, FHE.min(remUser, remTotal));
+
+        FHE.allowTransient(cappedReq, address(cUSDC));
+        euint64 actualIn = cUSDC.confidentialTransferFrom(msg.sender, address(this), cappedReq);
+
+        euint64 newLpBal = _safeAdd(_lpBalances[msg.sender], actualIn);
         _lpBalances[msg.sender] = newLpBal;
         FHE.allowThis(newLpBal);
         FHE.allow(newLpBal, msg.sender);
         FHE.allow(newLpBal, curator);
 
-        euint64 newPool = _safeAdd(_poolLiquidity, actualIn);
-        _poolLiquidity = newPool;
+        euint64 newPool = _safeAdd(_poolPrincipalCash, actualIn);
+        _poolPrincipalCash = newPool;
         FHE.allowThis(newPool);
         FHE.allow(newPool, curator);
 
@@ -325,51 +334,74 @@ contract CreditVault is ZamaBscConfig, ReentrancyGuard {
         emit LiquidityDeposited(msg.sender, block.timestamp);
     }
 
-    /// @notice Withdraws principal + accrued encrypted yield in real cUSDCMock.
-    ///         Branchless: overdraft or insufficient pool liquidity silently transfers 0.
+    /// @notice Withdraws LP principal (clamped cleanly to available `_poolPrincipalCash`) plus any requested
+    ///         realized borrower interest (strictly bounded by `_realizedInterestPool` and withdrawn principal).
+    ///         Idle deposits never accrue unbacked yield; vault payouts can never exceed actual cUSDCMock custody.
     function withdrawLP(externalEuint64 encAmount, bytes calldata inputProof) external nonReentrant notVault(msg.sender) {
         FHE.cleanTransientStorage();
 
         euint64 reqAmount = FHE.fromExternal(encAmount, inputProof);
         _ensureVaultZero(reqAmount);
 
-        euint64 lpBal = _accrueLpYield(msg.sender);
-        euint64 poolLiq = _getOrZero(_poolLiquidity);
+        euint64 lpBal = _getOrZero(_lpBalances[msg.sender]);
+        euint64 poolCash = _getOrZero(_poolPrincipalCash);
+        euint64 realizedPool = _getOrZero(_realizedInterestPool);
 
-        ebool hasBal = FHE.le(reqAmount, lpBal);
-        ebool hasLiq = FHE.le(reqAmount, poolLiq);
-        ebool canWithdraw = FHE.and(hasBal, hasLiq);
-        euint64 payoutWanted = FHE.select(canWithdraw, reqAmount, _vaultZero);
+        // Principal leg: cleanly clamped to min(requested, lpBal, available principal cash)
+        euint64 principalAvail = FHE.min(lpBal, poolCash);
+        euint64 principalWanted = FHE.min(reqAmount, principalAvail);
 
+        // Realized yield leg: only any request above principalWanted, strictly bounded by
+        // actual repaid borrower interest (_realizedInterestPool) and principal being redeemed.
+        euint64 remainingReq = FHE.sub(reqAmount, principalWanted);
+        euint64 yieldWanted = FHE.min(remainingReq, FHE.min(realizedPool, principalWanted));
+
+        euint64 payoutWanted = FHE.add(principalWanted, yieldWanted);
         FHE.allowTransient(payoutWanted, address(cUSDC));
         euint64 actualOut = cUSDC.confidentialTransfer(msg.sender, payoutWanted);
 
-        euint64 newLpBal = FHE.sub(lpBal, actualOut);
-        _lpBalances[msg.sender] = newLpBal;
+        euint64 actualPrincipal = FHE.min(actualOut, principalWanted);
+        euint64 actualYield = FHE.sub(actualOut, actualPrincipal);
+
+        _recordLpWithdrawal(msg.sender, actualPrincipal, actualYield);
+
+        FHE.cleanTransientStorage();
+        emit LiquidityWithdrawn(msg.sender, block.timestamp);
+    }
+
+    function _recordLpWithdrawal(address lp, euint64 actualPrincipal, euint64 actualYield) internal {
+        euint64 lpBal = _getOrZero(_lpBalances[lp]);
+        euint64 newLpBal = FHE.sub(lpBal, actualPrincipal);
+        _lpBalances[lp] = newLpBal;
         FHE.allowThis(newLpBal);
-        FHE.allow(newLpBal, msg.sender);
+        FHE.allow(newLpBal, lp);
         FHE.allow(newLpBal, curator);
 
-        euint64 newPool = FHE.sub(poolLiq, actualOut);
-        _poolLiquidity = newPool;
+        euint64 poolCash = _getOrZero(_poolPrincipalCash);
+        euint64 newPool = FHE.sub(poolCash, actualPrincipal);
+        _poolPrincipalCash = newPool;
         FHE.allowThis(newPool);
         FHE.allow(newPool, curator);
 
         euint64 totalLp = _getOrZero(_totalLpDeposits);
-        euint64 newTotalLp = FHE.sub(totalLp, FHE.min(totalLp, actualOut));
+        euint64 newTotalLp = FHE.sub(totalLp, FHE.min(totalLp, actualPrincipal));
         _totalLpDeposits = newTotalLp;
         FHE.allowThis(newTotalLp);
         FHE.allow(newTotalLp, curator);
 
-        FHE.cleanTransientStorage();
-        emit LiquidityWithdrawn(msg.sender, block.timestamp);
+        euint64 realizedPool = _getOrZero(_realizedInterestPool);
+        euint64 newRealized = FHE.sub(realizedPool, FHE.min(realizedPool, actualYield));
+        _realizedInterestPool = newRealized;
+        FHE.allowThis(newRealized);
+        FHE.allow(newRealized, curator);
     }
 
     // -------------------------------------------------------------------------
     // Borrower Collateral & Oblivious Credit Line (Real cWBNBMock + cUSDCMock)
     // -------------------------------------------------------------------------
 
-    /// @notice Supplies real cWBNBMock collateral into the vault. Credits strictly the actual handle moved.
+    /// @notice Supplies real cWBNBMock collateral into the vault. Pre-caps transfer amount to remaining
+    ///         per-borrower MAX_COLLATERAL capacity BEFORE pulling tokens so excess tokens stay in caller's wallet.
     function supplyCollateral(externalEuint64 encAmount, bytes calldata inputProof)
         external
         nonReentrant
@@ -377,14 +409,19 @@ contract CreditVault is ZamaBscConfig, ReentrancyGuard {
     {
         FHE.cleanTransientStorage();
 
-        euint64 reqAmount = FHE.min(FHE.fromExternal(encAmount, inputProof), MAX_COLLATERAL);
+        euint64 reqAmount = FHE.fromExternal(encAmount, inputProof);
         _ensureVaultZero(reqAmount);
 
-        FHE.allowTransient(reqAmount, address(cWBNB));
-        euint64 actualIn = cWBNB.confidentialTransferFrom(msg.sender, address(this), reqAmount);
-
         Position storage pos = _positions[msg.sender];
-        euint64 newCollat = FHE.min(_safeAdd(pos.collateral, actualIn), MAX_COLLATERAL);
+        euint64 currentCollat = _getOrZero(pos.collateral);
+        euint64 remCap =
+            FHE.select(FHE.le(currentCollat, MAX_COLLATERAL), FHE.sub(MAX_COLLATERAL, currentCollat), _vaultZero);
+        euint64 cappedReq = FHE.min(reqAmount, remCap);
+
+        FHE.allowTransient(cappedReq, address(cWBNB));
+        euint64 actualIn = cWBNB.confidentialTransferFrom(msg.sender, address(this), cappedReq);
+
+        euint64 newCollat = _safeAdd(pos.collateral, actualIn);
         pos.collateral = newCollat;
         FHE.allowThis(newCollat);
         FHE.allow(newCollat, msg.sender);
@@ -419,12 +456,12 @@ contract CreditVault is ZamaBscConfig, ReentrancyGuard {
         ebool canWithdraw;
         uint64 priceCents;
         {
-            euint64 debtWithInt = _accrueBorrowerDebt(msg.sender);
+            (, , euint64 totalDebt) = _accrueBorrowerDebt(msg.sender);
             ebool hasCollat = FHE.le(reqAmount, collat);
             euint64 remainingCollat = FHE.select(hasCollat, FHE.sub(collat, reqAmount), collat);
             (priceCents, , ) = oracle.getPriceCents();
             euint64 remainingUsd6 = _collateralUsd6(remainingCollat, priceCents);
-            ebool ltvOk = FHE.le(FHE.mul(debtWithInt, BPS_DENOM), FHE.mul(remainingUsd6, profile.maxLtvBps));
+            ebool ltvOk = FHE.le(FHE.mul(totalDebt, BPS_DENOM), FHE.mul(remainingUsd6, profile.maxLtvBps));
             canWithdraw = FHE.and(hasCollat, ltvOk);
             FHE.allowThis(canWithdraw);
             FHE.allow(canWithdraw, msg.sender);
@@ -472,19 +509,19 @@ contract CreditVault is ZamaBscConfig, ReentrancyGuard {
         _ensureVaultZero(reqAmount);
 
         Position storage pos = _positions[msg.sender];
-        euint64 debtWithInt = _accrueBorrowerDebt(msg.sender);
-        euint64 poolLiq = _getOrZero(_poolLiquidity);
+        (euint64 principal, euint64 accInt, euint64 totalDebt) = _accrueBorrowerDebt(msg.sender);
+        euint64 poolCash = _getOrZero(_poolPrincipalCash);
 
         uint64 priceCents;
         ebool canBorrow;
         {
             (priceCents, , ) = oracle.getPriceCents();
             euint64 collatUsd6 = _collateralUsd6(_getOrZero(pos.collateral), priceCents);
-            euint64 candidateDebt = FHE.add(debtWithInt, reqAmount);
+            euint64 candidateDebt = FHE.add(totalDebt, reqAmount);
 
             ebool okCollat = FHE.le(FHE.mul(candidateDebt, BPS_DENOM), FHE.mul(collatUsd6, profile.maxLtvBps));
             ebool okCreditLine = FHE.le(candidateDebt, profile.maxCreditLine);
-            ebool okLiquidity = FHE.le(reqAmount, poolLiq);
+            ebool okLiquidity = FHE.le(reqAmount, poolCash);
             canBorrow = FHE.and(FHE.and(okCollat, okCreditLine), okLiquidity);
             FHE.allowThis(canBorrow);
             FHE.allow(canBorrow, msg.sender);
@@ -496,14 +533,23 @@ contract CreditVault is ZamaBscConfig, ReentrancyGuard {
         euint64 actualBorrowed = cUSDC.confidentialTransfer(msg.sender, payoutWanted);
 
         {
-            euint64 newDebt = FHE.add(debtWithInt, actualBorrowed);
+            if (pos.lastAccrued == 0) {
+                pos.lastAccrued = block.timestamp;
+            }
+            euint64 newPrincipal = FHE.add(principal, actualBorrowed);
+            pos.debtPrincipal = newPrincipal;
+            FHE.allowThis(newPrincipal);
+            FHE.allow(newPrincipal, msg.sender);
+            FHE.allow(newPrincipal, curator);
+
+            euint64 newDebt = FHE.add(newPrincipal, accInt);
             pos.debt = newDebt;
             FHE.allowThis(newDebt);
             FHE.allow(newDebt, msg.sender);
             FHE.allow(newDebt, curator);
 
-            euint64 newPool = FHE.sub(poolLiq, actualBorrowed);
-            _poolLiquidity = newPool;
+            euint64 newPool = FHE.sub(poolCash, actualBorrowed);
+            _poolPrincipalCash = newPool;
             FHE.allowThis(newPool);
             FHE.allow(newPool, curator);
 
@@ -520,50 +566,36 @@ contract CreditVault is ZamaBscConfig, ReentrancyGuard {
         emit BorrowExecuted(nonce, msg.sender, priceCents);
     }
 
-    /// @notice Repays encrypted debt in real cUSDCMock, capped at current debt + accrued interest.
+    /// @notice Repays encrypted debt in real cUSDCMock (interest first, then principal), restoring
+    ///         `_poolPrincipalCash` and crediting `_realizedInterestPool` with actual repaid interest.
     function repay(externalEuint64 encAmount, bytes calldata inputProof) external nonReentrant notVault(msg.sender) {
         FHE.cleanTransientStorage();
 
         euint64 reqAmount = FHE.fromExternal(encAmount, inputProof);
         _ensureVaultZero(reqAmount);
 
-        Position storage pos = _positions[msg.sender];
-        euint64 debtWithInt = _accrueBorrowerDebt(msg.sender);
-        euint64 repayWanted = FHE.min(reqAmount, debtWithInt);
+        (euint64 principal, euint64 accInt, euint64 totalDebt) = _accrueBorrowerDebt(msg.sender);
+        euint64 repayWanted = FHE.min(reqAmount, totalDebt);
 
         FHE.allowTransient(repayWanted, address(cUSDC));
         euint64 actualRepaid = cUSDC.confidentialTransferFrom(msg.sender, address(this), repayWanted);
 
-        euint64 newDebt = FHE.sub(debtWithInt, actualRepaid);
-        pos.debt = newDebt;
-        FHE.allowThis(newDebt);
-        FHE.allow(newDebt, msg.sender);
-        FHE.allow(newDebt, curator);
-
-        euint64 newPool = _safeAdd(_poolLiquidity, actualRepaid);
-        _poolLiquidity = newPool;
-        FHE.allowThis(newPool);
-        FHE.allow(newPool, curator);
-
-        euint64 totalD = _getOrZero(_totalDebt);
-        euint64 newTotalDebt = FHE.sub(totalD, FHE.min(totalD, actualRepaid));
-        _totalDebt = newTotalDebt;
-        FHE.allowThis(newTotalDebt);
-        FHE.allow(newTotalDebt, curator);
+        _applyRepaymentAccounting(msg.sender, principal, accInt, totalDebt, actualRepaid);
 
         FHE.cleanTransientStorage();
         emit DebtRepaid(msg.sender, block.timestamp);
     }
 
     // -------------------------------------------------------------------------
-    // Anti-Liquidation-Hunting Engine (Branchless Silent-Zero on Healthy Positions)
+    // Anti-Liquidation-Hunting Engine (Branchless Silent-Zero + Bad-Debt Keeper Cap)
     // -------------------------------------------------------------------------
 
     /// @notice Attempts liquidation of `borrower` up to `encRepayCap` cUSDCMock.
     ///         - If healthy (`debt * 10_000 <= collatUsd6 * liqThresholdBps`): silently repays 0 and seizes 0.
-    ///           No revert leak, no exposed liquidation price, no exposed collateral/debt size.
-    ///         - If underwater: atomically pulls `actualRepaid` cUSDCMock from keeper and transfers
-    ///           `actualSeized` cWBNBMock (including 5% liquidation bonus, clamped to borrower collateral).
+    ///         - If underwater: clamps keeper repayment BEFORE pulling cUSDCMock to the borrower's collateral value
+    ///           discounted by the 5% liquidation bonus (`ceil(collat * priceCents / 105)`), preventing keeper
+    ///           overpayment during severe bad-debt crashes. Any debt remaining after collateral reaches 0 stays
+    ///           explicitly recorded on the borrower's debt ledger as residual bad debt.
     function liquidate(address borrower, externalEuint64 encRepayCap, bytes calldata inputProof)
         external
         nonReentrant
@@ -591,85 +623,111 @@ contract CreditVault is ZamaBscConfig, ReentrancyGuard {
         internal
         returns (uint64 priceCents, bool isShocked, ebool isUnderwater)
     {
-        euint64 debtWithInt = _accrueBorrowerDebt(borrower);
+        (euint64 principal, euint64 accInt, euint64 totalDebt) = _accrueBorrowerDebt(borrower);
         (priceCents, isShocked, ) = oracle.getPriceCents();
 
         euint64 actualRepaid;
-        {
-            euint64 collat = _getOrZero(_positions[borrower].collateral);
-            euint64 collatUsd6 = _collateralUsd6(collat, priceCents);
-            isUnderwater = FHE.gt(
-                FHE.mul(debtWithInt, BPS_DENOM),
-                FHE.mul(collatUsd6, _resolveRiskProfile(borrower).liqThresholdBps)
-            );
-            FHE.allowThis(isUnderwater);
-            FHE.allow(isUnderwater, curator);
-            FHE.allow(isUnderwater, borrower);
+        (isUnderwater, actualRepaid) = _pullLiquidationRepayment(borrower, totalDebt, repayCap, priceCents);
 
-            euint64 effectiveRepay = FHE.select(isUnderwater, FHE.min(repayCap, debtWithInt), _vaultZero);
-            FHE.allowTransient(effectiveRepay, address(cUSDC));
-            actualRepaid = cUSDC.confidentialTransferFrom(msg.sender, address(this), effectiveRepay);
-        }
+        euint64 actualSeized = _seizeLiquidationCollateral(borrower, actualRepaid, priceCents);
 
-        euint64 actualSeized;
-        {
-            euint64 collat = _getOrZero(_positions[borrower].collateral);
-            uint64 seizeDenom = priceCents * 100;
-            euint64 seizeNum = FHE.mul(actualRepaid, LIQ_BONUS_BPS);
-            euint64 seizeRaw = FHE.div(seizeNum, uint64(seizeDenom));
-            euint64 seizeWanted = FHE.min(seizeRaw, collat);
+        _applyRepaymentAccounting(borrower, principal, accInt, totalDebt, actualRepaid);
+        _recordCollateralSeizure(borrower, actualSeized);
+    }
 
-            FHE.allowTransient(seizeWanted, address(cWBNB));
-            actualSeized = cWBNB.confidentialTransfer(msg.sender, seizeWanted);
-        }
+    function _pullLiquidationRepayment(address borrower, euint64 totalDebt, euint64 repayCap, uint64 priceCents)
+        internal
+        returns (ebool isUnderwater, euint64 actualRepaid)
+    {
+        euint64 collat = _getOrZero(_positions[borrower].collateral);
+        euint64 collatScaled = FHE.mul(collat, priceCents);
+        euint64 collatUsd6 = FHE.div(collatScaled, 100);
 
-        _recordLiquidationAccounting(borrower, debtWithInt, actualRepaid, actualSeized);
+        // Max repayment backed by collateral at 5% bonus: ceil(collat * priceCents / 105).
+        // Returns 0 cleanly when collat == 0 because floor(104 / 105) == 0.
+        euint64 maxRepayFromCollat = FHE.div(FHE.add(collatScaled, 104), 105);
+
+        euint64 liqBps = _resolveRiskProfile(borrower).liqThresholdBps;
+        isUnderwater = FHE.gt(FHE.mul(totalDebt, BPS_DENOM), FHE.mul(collatUsd6, liqBps));
+        FHE.allowThis(isUnderwater);
+        FHE.allow(isUnderwater, curator);
+        FHE.allow(isUnderwater, borrower);
+
+        euint64 repayTarget = FHE.min(FHE.min(repayCap, totalDebt), maxRepayFromCollat);
+        euint64 effectiveRepay = FHE.select(isUnderwater, repayTarget, _vaultZero);
+
+        FHE.allowTransient(effectiveRepay, address(cUSDC));
+        actualRepaid = cUSDC.confidentialTransferFrom(msg.sender, address(this), effectiveRepay);
+    }
+
+    function _seizeLiquidationCollateral(address borrower, euint64 actualRepaid, uint64 priceCents)
+        internal
+        returns (euint64 actualSeized)
+    {
+        euint64 collat = _getOrZero(_positions[borrower].collateral);
+        uint64 seizeDenom = priceCents * 100;
+        euint64 seizeNum = FHE.mul(actualRepaid, LIQ_BONUS_BPS);
+        euint64 seizeRaw = FHE.div(seizeNum, uint64(seizeDenom));
+        euint64 seizeWanted = FHE.min(seizeRaw, collat);
+
+        FHE.allowTransient(seizeWanted, address(cWBNB));
+        actualSeized = cWBNB.confidentialTransfer(msg.sender, seizeWanted);
     }
 
     // -------------------------------------------------------------------------
     // 1-Bit Selective-Disclosure Solvency & LP Position Passports
     // -------------------------------------------------------------------------
 
-    /// @notice Mints an isolated 1-bit ebool attestation proving borrower's health factor >= `minHealthBps`
-    ///         (where 10_000 = 1.00x liquidation threshold, 15_000 = 1.50x).
-    ///         Grants PERMANENT read access ONLY to this 1-bit ebool handle to `verifier` (never collateral or debt).
+    /// @notice Mints an isolated point-in-time 1-bit ebool attestation proving borrower has nonzero collateral AND
+    ///         health factor >= `minHealthBps` (10_000 = 1.00x liquidation threshold, 15_000 = 1.50x).
+    ///         Empty wallets (0 collateral) ALWAYS fail. Grants PERMANENT read access ONLY to this 1-bit handle.
     function proveSolvencyThreshold(uint64 minHealthBps, address verifier)
         external
         notVault(verifier)
         returns (uint256 passportId)
     {
         if (minHealthBps == 0 || minHealthBps > MAX_HEALTH_THRESHOLD_BPS) revert InvalidThreshold();
-        RiskProfile storage profile = _resolveRiskProfile(msg.sender);
+        _resolveRiskProfile(msg.sender);
 
-        Position storage pos = _positions[msg.sender];
-        euint64 collat = _getOrZero(pos.collateral);
-        euint64 debtWithInt = _accrueBorrowerDebt(msg.sender);
+        ebool passed = _computeSolvencyPassed(msg.sender, minHealthBps);
+        FHE.allowThis(passed);
+        FHE.allow(passed, msg.sender);
+        FHE.allow(passed, verifier);
 
-        (uint64 priceCents, , ) = oracle.getPriceCents();
-        euint64 collatUsd6 = _collateralUsd6(collat, priceCents);
-
-        // Solvency condition: collatUsd6 * liqThresholdBps >= debtWithInt * minHealthBps
-        ebool passed = FHE.ge(FHE.mul(collatUsd6, profile.liqThresholdBps), FHE.mul(debtWithInt, minHealthBps));
-
+        uint64 blk = uint64(block.number);
+        uint64 ts = uint64(block.timestamp);
         passportId = ++passportNonce;
         _passports[passportId] = Passport({
             subject: msg.sender,
             verifier: verifier,
             kind: PASSPORT_SOLVENCY,
             threshold: minHealthBps,
-            issuedAt: block.timestamp,
+            issuedAtBlock: blk,
+            issuedAtTimestamp: ts,
             passed: passed
         });
 
-        FHE.allowThis(passed);
-        FHE.allow(passed, msg.sender);
-        FHE.allow(passed, verifier);
-
-        emit PassportIssued(passportId, msg.sender, verifier, PASSPORT_SOLVENCY, minHealthBps);
+        emit PassportIssued(passportId, msg.sender, verifier, PASSPORT_SOLVENCY, minHealthBps, blk, ts);
     }
 
-    /// @notice Mints an isolated 1-bit ebool attestation proving LP's confidential deposit >= `minAmount` micro-USDC.
-    ///         Grants PERMANENT read access ONLY to this 1-bit ebool handle to `verifier` (never exact balance).
+    function _computeSolvencyPassed(address subject, uint64 minHealthBps) internal returns (ebool) {
+        Position storage pos = _positions[subject];
+        if (!FHE.isInitialized(pos.collateral)) {
+            return FHE.asEbool(false);
+        }
+        euint64 collat = pos.collateral;
+        (, , euint64 totalDebt) = _accrueBorrowerDebt(subject);
+        (uint64 priceCents, , ) = oracle.getPriceCents();
+        euint64 collatUsd6 = _collateralUsd6(collat, priceCents);
+        euint64 liqBps = _resolveRiskProfile(subject).liqThresholdBps;
+
+        ebool hasCollat = FHE.gt(collat, _vaultZero);
+        ebool meetsThreshold = FHE.ge(FHE.mul(collatUsd6, liqBps), FHE.mul(totalDebt, minHealthBps));
+        return FHE.and(hasCollat, meetsThreshold);
+    }
+
+    /// @notice Mints an isolated point-in-time 1-bit ebool attestation proving LP's confidential principal deposit
+    ///         >= `minAmount` micro-USDC. Grants PERMANENT read access ONLY to this 1-bit handle to `verifier`.
     function proveMinPosition(uint64 minAmount, address verifier)
         external
         notVault(verifier)
@@ -681,24 +739,26 @@ contract CreditVault is ZamaBscConfig, ReentrancyGuard {
         if (!FHE.isInitialized(_lpBalances[msg.sender])) {
             passed = FHE.asEbool(false);
         } else {
-            euint64 lpBal = _accrueLpYield(msg.sender);
-            passed = FHE.ge(lpBal, minAmount);
+            passed = FHE.ge(_lpBalances[msg.sender], minAmount);
         }
         FHE.allowThis(passed);
         FHE.allow(passed, msg.sender);
         FHE.allow(passed, verifier);
 
+        uint64 blk = uint64(block.number);
+        uint64 ts = uint64(block.timestamp);
         passportId = ++passportNonce;
         _passports[passportId] = Passport({
             subject: msg.sender,
             verifier: verifier,
             kind: PASSPORT_MIN_LP,
             threshold: minAmount,
-            issuedAt: block.timestamp,
+            issuedAtBlock: blk,
+            issuedAtTimestamp: ts,
             passed: passed
         });
 
-        emit PassportIssued(passportId, msg.sender, verifier, PASSPORT_MIN_LP, minAmount);
+        emit PassportIssued(passportId, msg.sender, verifier, PASSPORT_MIN_LP, minAmount, blk, ts);
     }
 
     // -------------------------------------------------------------------------
@@ -714,12 +774,12 @@ contract CreditVault is ZamaBscConfig, ReentrancyGuard {
 
         Position storage pos = _positions[borrower];
         euint64 collat = _getOrZero(pos.collateral);
-        euint64 debtWithInt = _accrueBorrowerDebt(borrower);
+        (, , euint64 totalDebt) = _accrueBorrowerDebt(borrower);
 
         (uint64 priceCents, , ) = oracle.getPriceCents();
         euint64 collatUsd6 = _collateralUsd6(collat, priceCents);
 
-        ebool isUnderwater = FHE.gt(FHE.mul(debtWithInt, BPS_DENOM), FHE.mul(collatUsd6, profile.liqThresholdBps));
+        ebool isUnderwater = FHE.gt(FHE.mul(totalDebt, BPS_DENOM), FHE.mul(collatUsd6, profile.liqThresholdBps));
         FHE.allowThis(isUnderwater);
         FHE.makePubliclyDecryptable(isUnderwater);
 
@@ -758,7 +818,11 @@ contract CreditVault is ZamaBscConfig, ReentrancyGuard {
     // -------------------------------------------------------------------------
 
     function getPoolLiquidity() external view returns (euint64) {
-        return _poolLiquidity;
+        return _poolPrincipalCash;
+    }
+
+    function getRealizedInterestPool() external view returns (euint64) {
+        return _realizedInterestPool;
     }
 
     function getTotalLpDeposits() external view returns (euint64) {
@@ -784,6 +848,15 @@ contract CreditVault is ZamaBscConfig, ReentrancyGuard {
     {
         Position storage pos = _positions[borrower];
         return (pos.collateral, pos.debt, pos.lastAccrued);
+    }
+
+    function getPositionBreakdown(address borrower)
+        external
+        view
+        returns (euint64 collateral, euint64 debtPrincipal, euint64 accruedInterest, uint256 lastAccrued)
+    {
+        Position storage pos = _positions[borrower];
+        return (pos.collateral, pos.debtPrincipal, pos.accruedInterest, pos.lastAccrued);
     }
 
     function getDefaultRiskProfile()
@@ -828,12 +901,13 @@ contract CreditVault is ZamaBscConfig, ReentrancyGuard {
             address verifier,
             uint8 kind,
             uint64 threshold,
-            uint256 issuedAt,
+            uint64 issuedAtBlock,
+            uint64 issuedAtTimestamp,
             ebool passed
         )
     {
         Passport storage p = _passports[passportId];
-        return (p.subject, p.verifier, p.kind, p.threshold, p.issuedAt, p.passed);
+        return (p.subject, p.verifier, p.kind, p.threshold, p.issuedAtBlock, p.issuedAtTimestamp, p.passed);
     }
 
     function getBreachCheck(bytes32 checkId)
@@ -856,37 +930,62 @@ contract CreditVault is ZamaBscConfig, ReentrancyGuard {
     // Internal Helpers
     // -------------------------------------------------------------------------
 
-    function _recordLiquidationAccounting(
+    function _applyRepaymentAccounting(
         address borrower,
-        euint64 debtWithInt,
-        euint64 actualRepaid,
-        euint64 actualSeized
+        euint64 principal,
+        euint64 accInt,
+        euint64 totalDebt,
+        euint64 actualRepaid
     ) internal {
         Position storage pos = _positions[borrower];
-        euint64 collat = _getOrZero(pos.collateral);
 
-        euint64 newDebt = FHE.sub(debtWithInt, actualRepaid);
+        euint64 interestPaid = FHE.min(actualRepaid, accInt);
+        euint64 principalPaid = FHE.sub(actualRepaid, interestPaid);
+
+        euint64 newAccInt = FHE.sub(accInt, interestPaid);
+        pos.accruedInterest = newAccInt;
+        FHE.allowThis(newAccInt);
+        FHE.allow(newAccInt, borrower);
+        FHE.allow(newAccInt, curator);
+
+        euint64 newPrincipal = FHE.sub(principal, principalPaid);
+        pos.debtPrincipal = newPrincipal;
+        FHE.allowThis(newPrincipal);
+        FHE.allow(newPrincipal, borrower);
+        FHE.allow(newPrincipal, curator);
+
+        euint64 newDebt = FHE.sub(totalDebt, actualRepaid);
         pos.debt = newDebt;
         FHE.allowThis(newDebt);
         FHE.allow(newDebt, borrower);
         FHE.allow(newDebt, curator);
 
-        euint64 newCollat = FHE.sub(collat, actualSeized);
-        pos.collateral = newCollat;
-        FHE.allowThis(newCollat);
-        FHE.allow(newCollat, borrower);
-        FHE.allow(newCollat, curator);
-
-        euint64 newPool = _safeAdd(_poolLiquidity, actualRepaid);
-        _poolLiquidity = newPool;
+        euint64 newPool = _safeAdd(_poolPrincipalCash, principalPaid);
+        _poolPrincipalCash = newPool;
         FHE.allowThis(newPool);
         FHE.allow(newPool, curator);
+
+        euint64 newRealized = _safeAdd(_realizedInterestPool, interestPaid);
+        _realizedInterestPool = newRealized;
+        FHE.allowThis(newRealized);
+        FHE.allow(newRealized, curator);
 
         euint64 totalD = _getOrZero(_totalDebt);
         euint64 newTotalDebt = FHE.sub(totalD, FHE.min(totalD, actualRepaid));
         _totalDebt = newTotalDebt;
         FHE.allowThis(newTotalDebt);
         FHE.allow(newTotalDebt, curator);
+    }
+
+    function _recordCollateralSeizure(address borrower, euint64 actualSeized) internal {
+        Position storage pos = _positions[borrower];
+        euint64 collat = _getOrZero(pos.collateral);
+
+        euint64 newCollat = FHE.sub(collat, actualSeized);
+        pos.collateral = newCollat;
+        FHE.allowThis(newCollat);
+        FHE.allow(newCollat, borrower);
+        FHE.allow(newCollat, curator);
 
         euint64 totalC = _getOrZero(_totalCollateral);
         euint64 newTotalCollat = FHE.sub(totalC, FHE.min(totalC, actualSeized));
@@ -923,63 +1022,68 @@ contract CreditVault is ZamaBscConfig, ReentrancyGuard {
         return FHE.div(scaled, 100);
     }
 
-    function _accrueBorrowerDebt(address borrower) internal returns (euint64 updatedDebt) {
+    /// @dev Hourly step interest accrual with encrypted remainder accumulator.
+    ///      Never advances `lastAccrued` when `elapsedHours == 0`, eliminating interest-erasure griefing.
+    function _accrueBorrowerDebt(address borrower)
+        internal
+        returns (euint64 principal, euint64 accInt, euint64 totalDebt)
+    {
         Position storage pos = _positions[borrower];
-        uint256 last = pos.lastAccrued;
-        pos.lastAccrued = block.timestamp;
-
-        if (!FHE.isInitialized(pos.debt)) {
-            return _vaultZero;
+        if (!FHE.isInitialized(pos.debtPrincipal)) {
+            return (_vaultZero, _vaultZero, _vaultZero);
         }
 
-        updatedDebt = pos.debt;
-        if (last == 0 || block.timestamp <= last || borrowAprBps == 0) {
-            return updatedDebt;
+        principal = pos.debtPrincipal;
+        accInt = _getOrZero(pos.accruedInterest);
+
+        if (pos.lastAccrued == 0) {
+            pos.lastAccrued = block.timestamp;
+            totalDebt = FHE.isInitialized(pos.debt) ? pos.debt : principal;
+            return (principal, accInt, totalDebt);
         }
 
-        uint256 elapsed = block.timestamp - last;
-        uint256 rawBps = (elapsed * uint256(borrowAprBps)) / SECONDS_PER_YEAR;
-        if (rawBps == 0) {
-            return updatedDebt;
+        if (block.timestamp <= pos.lastAccrued || borrowAprBps == 0) {
+            totalDebt = FHE.isInitialized(pos.debt) ? pos.debt : principal;
+            return (principal, accInt, totalDebt);
         }
 
-        uint64 elapsedBps = rawBps > BPS_DENOM ? BPS_DENOM : uint64(rawBps);
-        euint64 interestNum = FHE.mul(updatedDebt, elapsedBps);
-        euint64 interest = FHE.div(interestNum, 10_000);
-        updatedDebt = FHE.min(FHE.add(updatedDebt, interest), MAX_DEBT);
-        pos.debt = updatedDebt;
-        FHE.allowThis(updatedDebt);
-        FHE.allow(updatedDebt, borrower);
-        FHE.allow(updatedDebt, curator);
-    }
-
-    function _accrueLpYield(address lp) internal returns (euint64 updatedBal) {
-        uint256 last = lpLastAccrued[lp];
-        lpLastAccrued[lp] = block.timestamp;
-
-        euint64 bal = _lpBalances[lp];
-        if (!FHE.isInitialized(bal)) {
-            return _vaultZero;
+        uint256 elapsedHours = (block.timestamp - pos.lastAccrued) / ACCRUAL_STEP;
+        if (elapsedHours == 0) {
+            totalDebt = FHE.isInitialized(pos.debt) ? pos.debt : principal;
+            return (principal, accInt, totalDebt);
         }
 
-        updatedBal = bal;
-        if (last == 0 || block.timestamp <= last || lpYieldAprBps == 0) {
-            return updatedBal;
+        if (elapsedHours > HOURS_PER_YEAR) {
+            elapsedHours = HOURS_PER_YEAR;
         }
+        pos.lastAccrued += elapsedHours * ACCRUAL_STEP;
 
-        uint256 elapsed = block.timestamp - last;
-        uint256 rawBps = (elapsed * uint256(lpYieldAprBps)) / SECONDS_PER_YEAR;
-        if (rawBps == 0) {
-            return updatedBal;
-        }
+        // Safe uint64 bound: principal <= 1e12, factor <= 2_000 * 8_760 = 1.752e7 -> product <= 1.752e19 < 1.844e19
+        uint64 factor = uint64(uint256(borrowAprBps) * elapsedHours);
+        euint64 num = FHE.isInitialized(pos.debtRemainder)
+            ? FHE.add(FHE.mul(principal, factor), pos.debtRemainder)
+            : FHE.mul(principal, factor);
 
-        uint64 elapsedBps = rawBps > BPS_DENOM ? BPS_DENOM : uint64(rawBps);
-        euint64 yieldNum = FHE.mul(updatedBal, elapsedBps);
-        euint64 yieldAmt = FHE.div(yieldNum, 10_000);
-        updatedBal = FHE.min(FHE.add(updatedBal, yieldAmt), MAX_DEBT);
-        _lpBalances[lp] = updatedBal;
-        FHE.allowThis(updatedBal);
-        FHE.allow(updatedBal, lp);
-        FHE.allow(updatedBal, curator);
+        euint64 newInterest = FHE.div(num, 87_600_000);
+        euint64 newRem = FHE.sub(num, FHE.mul(newInterest, INTEREST_DENOM));
+        pos.debtRemainder = newRem;
+        FHE.allowThis(newRem);
+
+        accInt = _safeAdd(pos.accruedInterest, newInterest);
+        pos.accruedInterest = accInt;
+        FHE.allowThis(accInt);
+        FHE.allow(accInt, borrower);
+        FHE.allow(accInt, curator);
+
+        totalDebt = FHE.min(FHE.add(principal, accInt), MAX_DEBT);
+        pos.debt = totalDebt;
+        FHE.allowThis(totalDebt);
+        FHE.allow(totalDebt, borrower);
+        FHE.allow(totalDebt, curator);
+
+        euint64 newTotalDebt = _safeAdd(_totalDebt, newInterest);
+        _totalDebt = newTotalDebt;
+        FHE.allowThis(newTotalDebt);
+        FHE.allow(newTotalDebt, curator);
     }
 }

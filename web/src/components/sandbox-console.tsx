@@ -1056,11 +1056,12 @@ export function SandboxConsole() {
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <Card>
               <CardHeader>
-                <CardTitle>Supply &amp; Withdraw cUSDCMock</CardTitle>
+                <CardTitle>Supply &amp; Withdraw cUSDCMock (Realized-Interest-Backed)</CardTitle>
                 <CardDescription>
-                  Deposits credit strictly the actual transferred ERC-7984 handle. Withdrawals are
-                  branchlessly clamped against available <span className="font-mono">_poolLiquidity</span>{" "}
-                  so LPs never drain actively borrowed funds or trigger underflow.
+                  Deposits pre-cap at remaining vault capacity before pulling tokens so excess funds
+                  never enter custody uncredited. Withdrawals clamp principal cleanly to{" "}
+                  <span className="font-mono">_poolPrincipalCash</span> and bound any yield strictly
+                  by actual repaid borrower interest (<span className="font-mono">_realizedInterestPool</span>).
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
@@ -1279,11 +1280,12 @@ export function SandboxConsole() {
           {/* 1-Bit Solvency Passport */}
           <Card>
             <CardHeader>
-              <CardTitle>Mint 1-Bit Solvency Passport</CardTitle>
+              <CardTitle>Mint Point-in-Time 1-Bit Solvency Passport</CardTitle>
               <CardDescription>
-                Proves health factor ≥ threshold (e.g., <span className="font-mono">12000</span> =
-                1.20× liquidation buffer, <span className="font-mono">15000</span> = 1.50×) to any
-                verifier via an isolated <span className="font-mono">ebool</span> handle.
+                Requires nonzero collateral (empty wallets always fail) and proves health factor ≥
+                threshold (e.g., <span className="font-mono">12000</span> = 1.20×,{" "}
+                <span className="font-mono">15000</span> = 1.50×) at the recorded issuance block &amp;
+                timestamp.
               </CardDescription>
             </CardHeader>
             <CardContent className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:items-end">
@@ -1323,10 +1325,11 @@ export function SandboxConsole() {
                 <div>
                   <CardTitle>Anti-Liquidation-Hunting Probe</CardTitle>
                   <CardDescription>
-                    Probe any borrower on Chain 97. Healthy positions execute constant-work FHE
-                    evaluation and settle <span className="font-mono text-[#B91C1C]">0</span> with
-                    zero revert leak while keeping collateral, debt, and{" "}
-                    <span className="font-mono">liquidationTriggered</span> strictly ACL-denied.
+                    No public liquidation price or position sizes exist on-chain. Healthy positions
+                    silently settle <span className="font-mono text-[#B91C1C]">0</span> with zero
+                    revert while keeping collateral, debt, and{" "}
+                    <span className="font-mono">liquidationTriggered</span> ACL-denied (keepers infer
+                    settlement only from their own post-tx token balance delta).
                   </CardDescription>
                 </div>
                 <Badge variant="crimson">Zero Revert Side-Channel</Badge>
@@ -1342,7 +1345,7 @@ export function SandboxConsole() {
                   size="sm"
                   onClick={() => setKeeperTarget(DEPLOYMENTS.seededActorsPublic.borrower2)}
                 >
-                  Borrower2 (Healthy · 10 cWBNB / $1.5k)
+                  Borrower2 (Healthy · 10 cWBNB / $1.3k)
                 </Button>
                 <Button
                   type="button"

@@ -35,7 +35,6 @@ export interface LiveOracleSnapshot {
 export interface LiveVaultMetadata {
   curator: Address;
   borrowAprBps: number;
-  lpYieldAprBps: number;
   borrowNonce: number;
   liquidationNonce: number;
   passportNonce: number;
@@ -48,7 +47,8 @@ export interface LivePassportRecord {
   verifier: Address;
   kind: number;
   threshold: bigint;
-  issuedAt: number;
+  issuedAtBlock: number;
+  issuedAtTimestamp: number;
   passedHandle: Hex;
 }
 
@@ -72,11 +72,10 @@ export async function fetchLiveOracle(): Promise<LiveOracleSnapshot> {
 }
 
 export async function fetchVaultMetadata(): Promise<LiveVaultMetadata> {
-  const [curator, borrowAprBps, lpYieldAprBps, borrowNonce, liquidationNonce, passportNonce, defProfile] =
+  const [curator, borrowAprBps, borrowNonce, liquidationNonce, passportNonce, defProfile] =
     await Promise.all([
       publicClient.readContract({ address: ADDRESSES.creditVault, abi: CREDIT_VAULT_ABI, functionName: "curator" }),
       publicClient.readContract({ address: ADDRESSES.creditVault, abi: CREDIT_VAULT_ABI, functionName: "borrowAprBps" }),
-      publicClient.readContract({ address: ADDRESSES.creditVault, abi: CREDIT_VAULT_ABI, functionName: "lpYieldAprBps" }),
       publicClient.readContract({ address: ADDRESSES.creditVault, abi: CREDIT_VAULT_ABI, functionName: "borrowNonce" }),
       publicClient.readContract({ address: ADDRESSES.creditVault, abi: CREDIT_VAULT_ABI, functionName: "liquidationNonce" }),
       publicClient.readContract({ address: ADDRESSES.creditVault, abi: CREDIT_VAULT_ABI, functionName: "passportNonce" }),
@@ -86,7 +85,6 @@ export async function fetchVaultMetadata(): Promise<LiveVaultMetadata> {
   return {
     curator,
     borrowAprBps: Number(borrowAprBps),
-    lpYieldAprBps: Number(lpYieldAprBps),
     borrowNonce: Number(borrowNonce),
     liquidationNonce: Number(liquidationNonce),
     passportNonce: Number(passportNonce),
@@ -109,8 +107,9 @@ export async function fetchPassportById(passportId: number): Promise<LivePasspor
     verifier: res[1],
     kind: Number(res[2]),
     threshold: res[3],
-    issuedAt: Number(res[4]),
-    passedHandle: res[5],
+    issuedAtBlock: Number(res[4]),
+    issuedAtTimestamp: Number(res[5]),
+    passedHandle: res[6],
   };
 }
 
