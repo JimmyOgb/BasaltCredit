@@ -1,4 +1,4 @@
-import { createPublicClient, http, type Address, type Hex } from "viem";
+import { createPublicClient, fallback, http, type Address, type Hex } from "viem";
 import { bscTestnet } from "viem/chains";
 import { ADDRESSES } from "@/data/deployments";
 import {
@@ -18,10 +18,11 @@ export const bscTestnetChain = {
 
 export const publicClient = createPublicClient({
   chain: bscTestnetChain,
-  transport: http(ADDRESSES.rpcUrl, {
-    timeout: 20_000,
-    retryCount: 2,
-  }),
+  transport: fallback([
+    http(ADDRESSES.rpcUrl, { timeout: 12_000, retryCount: 1 }),
+    http("https://bsc-testnet-rpc.publicnode.com", { timeout: 15_000, retryCount: 2 }),
+    http("https://data-seed-prebsc-2-s1.bnbchain.org:8545", { timeout: 15_000, retryCount: 1 }),
+  ]),
 });
 
 export interface LiveOracleSnapshot {

@@ -183,13 +183,13 @@ contract CreditVaultTest is TestFhevm {
         assertEq(decrypt(vault.getPoolLiquidity(), address(vault), curatorKey), 100_000e6);
         assertEq(decrypt(vault.getRealizedInterestPool(), address(vault), curatorKey), 1_000e6);
 
-        // LP withdraws $101,000 ($100,000 principal + $1,000 realized borrower interest)
+        // LP requests $101,000 -> strictly capped to $100,000 principal (realized interest stays intact in reserve)
         _withdrawLP(lp, 101_000e6);
 
-        assertEq(decrypt(cUSDC.confidentialBalanceOf(lp), address(cUSDC), lpKey), 101_000e6);
+        assertEq(decrypt(cUSDC.confidentialBalanceOf(lp), address(cUSDC), lpKey), 100_000e6);
         assertEq(decrypt(vault.getLpBalance(lp), address(vault), lpKey), 0);
         assertEq(decrypt(vault.getPoolLiquidity(), address(vault), curatorKey), 0);
-        assertEq(decrypt(vault.getRealizedInterestPool(), address(vault), curatorKey), 0);
+        assertEq(decrypt(vault.getRealizedInterestPool(), address(vault), curatorKey), 1_000e6);
     }
 
     // -------------------------------------------------------------------------
@@ -534,7 +534,7 @@ contract CreditVaultTest is TestFhevm {
 
         resetHCU();
         _withdrawLP(lp, 10_000e6);
-        _assertHcuUnderCaps("withdrawLP(realized_backed)", lastHCU());
+        _assertHcuUnderCaps("withdrawLP(principal_only)", lastHCU());
     }
 
     // -------------------------------------------------------------------------
@@ -708,14 +708,67 @@ contract CreditVaultTest is TestFhevm {
         assertEq(decrypt(vault.getPoolLiquidity(), address(vault), curatorKey), 100_000e6);
         assertEq(decrypt(vault.getRealizedInterestPool(), address(vault), curatorKey), 1_000e6);
 
-        // LP withdraws $105,000 (requesting over-backed amount) -> receives exact $100,000 + $1,000 realized
+        // LP requests $105,000 (over principal) -> strictly capped to $100,000 principal; $1,000 realized reserve stays intact
         _withdrawLP(lp, 105_000e6);
-        assertEq(decrypt(cUSDC.confidentialBalanceOf(lp), address(cUSDC), lpKey), 101_000e6);
+        assertEq(decrypt(cUSDC.confidentialBalanceOf(lp), address(cUSDC), lpKey), 100_000e6);
         assertEq(decrypt(vault.getLpBalance(lp), address(vault), lpKey), 0);
         assertEq(decrypt(vault.getPoolLiquidity(), address(vault), curatorKey), 0);
-        assertEq(decrypt(vault.getRealizedInterestPool(), address(vault), curatorKey), 0);
-        // Exact custody conservation: LP ($101k) + Borrower ($25k borrowed + $2k minted - $26k repaid = $1k) == $102k minted -> $0 left in vault
+        assertEq(decrypt(vault.getRealizedInterestPool(), address(vault), curatorKey), 1_000e6);
+        // Exact custody conservation: LP ($100k) + Borrower ($1k) + Vault realized reserve ($1k) == $102k minted
         assertEq(decrypt(cUSDC.confidentialBalanceOf(borrower), address(cUSDC), borrowerKey), 1_000e6);
+    }
+
+    /// @notice Regression #7 (v3 External Audit Fix): Late-depositor CANNOT drain realized interest reserve via withdrawLP.
+    ///         - LP1 deposits and funds a loan for 1 full year (8,760 hours).
+    ///         - Borrower repays principal + accrued interest (growing `_realizedInterestPool` to $2,000).
+    ///         - Late-depositor LP2 deposits 2,000 and immediately calls `withdrawLP(4,000)`.
+    ///         - Assert LP2 receives at most 2,000 (own principal), `_realizedInterestPool` is unchanged,
+    ///           and LP1 can still withdraw their full principal afterward.
+    function test_lateDepositorCannotDrainRealizedInterestReserve() public {
+        (address lp2, uint256 lp2Key) = makeAddrAndKey("lateDepositorLP2");
+
+        // 1. LP1 deposits $100,000 and funds a $25,000 borrower loan for 1 year at 8.00% APR
+        _mintAndWrapUSDC(lp, 100_000e6);
+        _depositLP(lp, 100_000e6);
+        _configureBorrower(borrower, 50_000e6, 7_000, 8_000);
+        _mintAndWrapWBNB(borrower, 100e6);
+        _supplyCollateral(borrower, 100e6);
+        _borrow(borrower, 25_000e6);
+
+        // 2. Advance exactly 1 year (8,760 hours) -> exact 8.00% interest = $2,000.000000
+        vm.warp(block.timestamp + 8_760 hours);
+        feed.setPrice(int256(uint256(INITIAL_BNB_PRICE_8DEC)));
+
+        // Borrower repays full $25,000 principal + $2,000 accrued interest
+        _mintAndWrapUSDC(borrower, 2_000e6);
+        _repay(borrower, 27_000e6);
+
+        uint64 reserveBefore = decrypt(vault.getRealizedInterestPool(), address(vault), curatorKey);
+        assertEq(reserveBefore, 2_000e6, "expected exact $2,000 realized interest reserve");
+        assertEq(decrypt(vault.getPoolLiquidity(), address(vault), curatorKey), 100_000e6);
+
+        // 3. Late-depositor LP2 deposits 2,000 and immediately attempts withdrawLP(4,000)
+        _mintAndWrapUSDC(lp2, 2_000e6);
+        _depositLP(lp2, 2_000e6);
+        _withdrawLP(lp2, 4_000e6);
+
+        // Assert LP2 receives at most 2,000 (their own principal), with zero reserve drain
+        uint64 lp2Received = decrypt(cUSDC.confidentialBalanceOf(lp2), address(cUSDC), lp2Key);
+        assertLe(lp2Received, 2_000e6, "LP2 must never receive more than own principal");
+        assertEq(lp2Received, 2_000e6, "LP2 should receive exact own principal");
+        assertEq(decrypt(vault.getLpBalance(lp2), address(vault), lp2Key), 0);
+
+        // Assert realized interest reserve is completely unchanged
+        uint64 reserveAfter = decrypt(vault.getRealizedInterestPool(), address(vault), curatorKey);
+        assertEq(reserveAfter, reserveBefore, "interestReserve must remain unchanged after late LP2 withdrawal");
+
+        // 4. Assert LP1 can still withdraw their full $100,000 principal afterward
+        _withdrawLP(lp, 100_000e6);
+        assertEq(decrypt(cUSDC.confidentialBalanceOf(lp), address(cUSDC), lpKey), 100_000e6);
+        assertEq(decrypt(vault.getLpBalance(lp), address(vault), lpKey), 0);
+        assertEq(decrypt(vault.getPoolLiquidity(), address(vault), curatorKey), 0);
+        assertEq(decrypt(vault.getTotalLpDeposits(), address(vault), curatorKey), 0);
+        assertEq(decrypt(vault.getRealizedInterestPool(), address(vault), curatorKey), 2_000e6);
     }
 
     /// @notice Regression #3: Pre-transfer capacity capping on BOTH depositLP and supplyCollateral ensures

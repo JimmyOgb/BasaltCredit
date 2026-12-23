@@ -41,7 +41,7 @@ export function SiteFooter() {
             <ArrowUpRight className="h-3 w-3" />
           </a>
           <Link href="/proof" className="hover:text-[#111110]">
-            36 Live v2 Proofs
+            41 Live v3 Proofs
           </Link>
         </div>
       </div>

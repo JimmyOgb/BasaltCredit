@@ -1,5 +1,6 @@
-# BasaltCredit v2 — Goldsky Turbo Pipeline for Institutional Back-Office Reconciliation
+# BasaltCredit v3 — Goldsky Turbo Pipeline for Institutional Back-Office Reconciliation
 # Docs: https://docs.goldsky.com/turbo-pipelines/sources/zama-decrypted-transfers
+# Active CreditVault (v3): 0x7F465d6C46aA880eDDF08FB8F19fC3598674E321 (BSC Testnet Chain ID 97, block 150135576)
 #
 # Prerequisites:
 #   1. Create a dedicated zero-fund delegate key (holds NO funds, only signs EIP-712 decryption permits).
@@ -22,9 +23,9 @@ sources:
     dataset_name: zama.decrypted_transfers
     version: 1.0.0
     chain_id: 97
-    # Pinned to BasaltCredit v2 BSC Testnet deployment block (WBNBMock / cWBNBMock / PriceOracleRouter)
-    start_at: 150077423
-    # Official Chain 97 cUSDCMock + deployed BasaltCredit v2 cWBNBMock
+    # Pinned to BasaltCredit v3 CreditVault (0x7F465d6C46aA880eDDF08FB8F19fC3598674E321) BSC Testnet deployment block
+    start_at: 150135576
+    # Official Chain 97 cUSDCMock + deployed BasaltCredit cWBNBMock (joined off-chain on tx_hash against CreditVault v3 events)
     tokens: "0xbD875FBC6048461f703691793049Da082CeF9e78,0xFf200F2cB3e92E0c2e4Ec009aA9D70b4Ae105E73"
     secrets:
       delegate_private_key: BASALT_DELEGATE_PRIVATE_KEY

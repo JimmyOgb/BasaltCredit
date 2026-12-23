@@ -7,12 +7,15 @@ import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol
 import {IERC7984} from "@openzeppelin/confidential-contracts/interfaces/IERC7984.sol";
 import {PriceOracleRouter} from "./PriceOracleRouter.sol";
 
-/// @title CreditVault (BasaltCredit v2)
-/// @notice Confidential Private Credit & Anti-Liquidation-Hunting Yield Vault on BNB Smart Chain Testnet (Chain ID 97).
+/// @title CreditVault (BasaltCredit v3)
+/// @notice Confidential Private Credit & Anti-Liquidation-Hunting Vault on BNB Smart Chain Testnet (Chain ID 97).
 ///         - Dual real ERC-7984 custody: cUSDCMock (LP liquidity / debt) + cWBNBMock (borrower collateral).
-///         - Realized-interest-backed LP accounting: LPs NEVER accrue unbacked time-based yield; LP payouts are
-///           strictly bounded by actual principal cash (_poolPrincipalCash) + realized borrower interest repaid
-///           (_realizedInterestPool).
+///         - Principal-only LP withdrawals & realized-interest reserve (v3 audit remediation): LPs NEVER accrue
+///           unbacked time-based yield, and `withdrawLP` strictly caps payouts to the caller's own encrypted
+///           principal balance (`min(requested, _lpBalances[msg.sender], _poolPrincipalCash)`) via branchless
+///           `FHE.select`, closing the late-depositor interest-drain vector. Repaid borrower interest accumulates
+///           transparently inside `_realizedInterestPool` (with no admin/curator sweep backdoor); fair pro-rata
+///           encrypted yield distribution is planned as a separate epoch-based module (roadmap).
 ///         - Fixed hourly accrual steps with encrypted remainder accumulator: prevents interest erasure via
 ///           frequent zero-amount borrows/interactions.
 ///         - Pre-transfer capacity capping on depositLP & supplyCollateral: excess tokens never enter vault custody.
@@ -94,7 +97,7 @@ contract CreditVault is ZamaBscConfig, ReentrancyGuard {
 
     // Encrypted vault-level ledgers (curator-only ACL)
     euint64 private _poolPrincipalCash; // real cUSDCMock principal cash available for borrows / LP principal withdrawals
-    euint64 private _realizedInterestPool; // real cUSDCMock interest repaid by borrowers/keepers, backing LP yield
+    euint64 private _realizedInterestPool; // real cUSDCMock interest reserve repaid by borrowers/keepers (never drained by withdrawLP; fair pro-rata epoch yield distribution on roadmap)
     euint64 private _totalLpDeposits; // total LP principal deposits outstanding
     euint64 private _totalCollateral; // total borrower cWBNBMock collateral held
     euint64 private _totalDebt; // total borrower debt (principal + accrued interest)
@@ -292,7 +295,7 @@ contract CreditVault is ZamaBscConfig, ReentrancyGuard {
     }
 
     // -------------------------------------------------------------------------
-    // Institutional LP Yield Pool (Strictly Realized-Interest-Backed Custody)
+    // Institutional LP Pool (Principal-Only Withdrawals + Realized Interest Reserve)
     // -------------------------------------------------------------------------
 
     /// @notice Deposits real cUSDCMock into the confidential credit pool. Pre-caps transfer amount to remaining
@@ -334,9 +337,13 @@ contract CreditVault is ZamaBscConfig, ReentrancyGuard {
         emit LiquidityDeposited(msg.sender, block.timestamp);
     }
 
-    /// @notice Withdraws LP principal (clamped cleanly to available `_poolPrincipalCash`) plus any requested
-    ///         realized borrower interest (strictly bounded by `_realizedInterestPool` and withdrawn principal).
-    ///         Idle deposits never accrue unbacked yield; vault payouts can never exceed actual cUSDCMock custody.
+    /// @notice Withdraws LP principal strictly capped to the caller's own encrypted principal balance
+    ///         (`min(requested, _lpBalances[msg.sender])`) and available `_poolPrincipalCash` using branchless
+    ///         `FHE.select`, so excess requests settle at most to principal without reverting or draining the
+    ///         realized interest reserve (`_realizedInterestPool`).
+    /// @dev Repaid borrower interest stays accumulated transparently inside `_realizedInterestPool` (with no
+    ///      admin/curator sweep backdoor). Fair pro-rata encrypted yield distribution across multiple LPs is
+    ///      planned as a separate epoch-based module (roadmap).
     function withdrawLP(externalEuint64 encAmount, bytes calldata inputProof) external nonReentrant notVault(msg.sender) {
         FHE.cleanTransientStorage();
 
@@ -345,31 +352,22 @@ contract CreditVault is ZamaBscConfig, ReentrancyGuard {
 
         euint64 lpBal = _getOrZero(_lpBalances[msg.sender]);
         euint64 poolCash = _getOrZero(_poolPrincipalCash);
-        euint64 realizedPool = _getOrZero(_realizedInterestPool);
 
-        // Principal leg: cleanly clamped to min(requested, lpBal, available principal cash)
-        euint64 principalAvail = FHE.min(lpBal, poolCash);
-        euint64 principalWanted = FHE.min(reqAmount, principalAvail);
+        // Strictly principal-only: cap to caller's own encrypted principal balance, then to available pool cash.
+        // Excess withdrawal requests settle cleanly at most to principal without reverting or draining the reserve.
+        euint64 cappedToPrincipal = FHE.select(FHE.le(reqAmount, lpBal), reqAmount, lpBal);
+        euint64 payoutWanted = FHE.select(FHE.le(cappedToPrincipal, poolCash), cappedToPrincipal, poolCash);
 
-        // Realized yield leg: only any request above principalWanted, strictly bounded by
-        // actual repaid borrower interest (_realizedInterestPool) and principal being redeemed.
-        euint64 remainingReq = FHE.sub(reqAmount, principalWanted);
-        euint64 yieldWanted = FHE.min(remainingReq, FHE.min(realizedPool, principalWanted));
-
-        euint64 payoutWanted = FHE.add(principalWanted, yieldWanted);
         FHE.allowTransient(payoutWanted, address(cUSDC));
-        euint64 actualOut = cUSDC.confidentialTransfer(msg.sender, payoutWanted);
+        euint64 actualPrincipal = cUSDC.confidentialTransfer(msg.sender, payoutWanted);
 
-        euint64 actualPrincipal = FHE.min(actualOut, principalWanted);
-        euint64 actualYield = FHE.sub(actualOut, actualPrincipal);
-
-        _recordLpWithdrawal(msg.sender, actualPrincipal, actualYield);
+        _recordLpWithdrawal(msg.sender, actualPrincipal);
 
         FHE.cleanTransientStorage();
         emit LiquidityWithdrawn(msg.sender, block.timestamp);
     }
 
-    function _recordLpWithdrawal(address lp, euint64 actualPrincipal, euint64 actualYield) internal {
+    function _recordLpWithdrawal(address lp, euint64 actualPrincipal) internal {
         euint64 lpBal = _getOrZero(_lpBalances[lp]);
         euint64 newLpBal = FHE.sub(lpBal, actualPrincipal);
         _lpBalances[lp] = newLpBal;
@@ -388,12 +386,6 @@ contract CreditVault is ZamaBscConfig, ReentrancyGuard {
         _totalLpDeposits = newTotalLp;
         FHE.allowThis(newTotalLp);
         FHE.allow(newTotalLp, curator);
-
-        euint64 realizedPool = _getOrZero(_realizedInterestPool);
-        euint64 newRealized = FHE.sub(realizedPool, FHE.min(realizedPool, actualYield));
-        _realizedInterestPool = newRealized;
-        FHE.allowThis(newRealized);
-        FHE.allow(newRealized, curator);
     }
 
     // -------------------------------------------------------------------------

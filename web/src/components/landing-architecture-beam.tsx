@@ -47,7 +47,7 @@ export function LandingArchitectureBeam() {
               <span className="font-mono text-[10px] text-[#57534E]">cUSDCMock</span>
             </div>
             <p className="mt-1 text-[11px] leading-relaxed text-[#57534E]">
-              Supplies real encrypted liquidity; earns yield without exposing balance size on BscScan.
+              Supplies real encrypted liquidity; principal withdrawals are live while repaid interest accrues in the vault reserve.
             </p>
           </div>
 
@@ -90,7 +90,7 @@ export function LandingArchitectureBeam() {
             </p>
             <div className="mt-3 grid grid-cols-2 gap-2 border-t border-white/15 pt-2.5 font-mono text-[10px] tnum">
               <div>
-                <div className="text-white/55">TX HCU PEAK (V2)</div>
+                <div className="text-white/55">TX HCU PEAK (V3)</div>
                 <div className="text-white">10.53M / 20M</div>
               </div>
               <div>

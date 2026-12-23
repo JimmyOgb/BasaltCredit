@@ -1,5 +1,5 @@
 /**
- * BasaltCredit v2 — Phase 4.5 Live BSC Testnet (Chain ID 97) Multi-Party Seeding & KMS Proof Script
+ * BasaltCredit v3 — Live BSC Testnet (Chain ID 97) Multi-Party Seeding & KMS Proof Script
  *
  * Security & Secret Hygiene:
  *   - Reads DEPLOYER_PRIVATE_KEY from gitignored `.env`.
@@ -50,7 +50,7 @@ const DEPLOYED = {
   wbnbMock: getAddress("0xd65b5Bfd3132a6Be858e7B75e6358DB53F98cF20"),
   cWbnbMock: getAddress("0xFf200F2cB3e92E0c2e4Ec009aA9D70b4Ae105E73"),
   priceOracleRouter: getAddress("0x2AF7038Cbd2e1940D61C9D4FE15293d5C93dc5D3"),
-  creditVault: getAddress("0x14FCc69FD5d591D198311197221a1B2BeF3593FE"),
+  creditVault: getAddress("0x7F465d6C46aA880eDDF08FB8F19fC3598674E321"),
 };
 
 const DEPLOY_RECEIPTS = {
@@ -80,9 +80,9 @@ const DEPLOY_RECEIPTS = {
   },
   CreditVault: {
     address: DEPLOYED.creditVault,
-    txHash: "0xbc20c49b52b0fbb72af1adee2e038042dbb0913fabe6c9a7f0d43689c0707c77",
-    blockNumber: 150077425,
-    gasUsed: 4640262,
+    txHash: "0x9931b6d6635004610a8b31008ffdeb286ef6c65fcd37fe7a0062e511cf5177cb",
+    blockNumber: 150135576,
+    gasUsed: 4598744,
     sourcifyMatch: "exact_match",
     sourcifyUrl: `https://repo.sourcify.dev/97/${DEPLOYED.creditVault}`,
   },
@@ -231,7 +231,10 @@ function toJsonSafe(obj) {
 
 async function main() {
   const rootEnv = parseEnvFile(path.join(ROOT_DIR, ".env"));
-  const rpcUrl = rootEnv.BSC_TESTNET_RPC_URL || "https://data-seed-prebsc-1-s1.bnbchain.org:8545";
+  const rpcUrl =
+    process.env.BSC_TESTNET_RPC_URL ||
+    rootEnv.BSC_TESTNET_RPC_URL ||
+    "https://data-seed-prebsc-1-s1.bnbchain.org:8545";
   const deployerPk = normalizePk(rootEnv.DEPLOYER_PRIVATE_KEY);
   const seededKeys = loadOrCreateSeededKeys();
 
@@ -427,7 +430,7 @@ async function main() {
   const operatorExpiry = Math.floor(Date.now() / 1000) + 30 * 24 * 3600;
 
   // 1. Curator Risk Configuration
-  console.log("\n=== Step 1: Curator Encrypted Risk Profiles (v2) ===");
+  console.log("\n=== Step 1: Curator Encrypted Risk Profiles (v3) ===");
   {
     const encDef = await encryptWithRetry(actors.curator, {
       values: [
@@ -512,7 +515,7 @@ async function main() {
     functionName: "wrap",
     args: [actors.lp.address, LP_MINT],
   });
-  await sendWrite(actors.lp, "LP setOperator(CreditVault v2) on cUSDCMock", {
+  await sendWrite(actors.lp, "LP setOperator(CreditVault v3) on cUSDCMock", {
     address: CANONICAL.cUsdcMock,
     abi: ABI.cUsdcMock,
     functionName: "setOperator",
@@ -570,7 +573,7 @@ async function main() {
     functionName: "wrap",
     args: [actors.borrower1.address, B1_COLLAT],
   });
-  await sendWrite(actors.borrower1, "Borrower1 setOperator(CreditVault v2) on cWBNBMock", {
+  await sendWrite(actors.borrower1, "Borrower1 setOperator(CreditVault v3) on cWBNBMock", {
     address: DEPLOYED.cWbnbMock,
     abi: ABI.cWbnbMock,
     functionName: "setOperator",
@@ -661,13 +664,13 @@ async function main() {
     functionName: "wrap",
     args: [actors.borrower2.address, B2_COLLAT],
   });
-  await sendWrite(actors.borrower2, "Borrower2 setOperator(CreditVault v2) on cWBNBMock", {
+  await sendWrite(actors.borrower2, "Borrower2 setOperator(CreditVault v3) on cWBNBMock", {
     address: DEPLOYED.cWbnbMock,
     abi: ABI.cWbnbMock,
     functionName: "setOperator",
     args: [DEPLOYED.creditVault, operatorExpiry],
   });
-  await sendWrite(actors.borrower2, "Borrower2 setOperator(CreditVault v2) on cUSDCMock", {
+  await sendWrite(actors.borrower2, "Borrower2 setOperator(CreditVault v3) on cUSDCMock", {
     address: CANONICAL.cUsdcMock,
     abi: ABI.cUsdcMock,
     functionName: "setOperator",
@@ -751,29 +754,44 @@ async function main() {
     functionName: "wrap",
     args: [actors.keeper.address, KEEPER_MINT],
   });
-  await sendWrite(actors.keeper, "Keeper setOperator(CreditVault v2) on cUSDCMock", {
+  await sendWrite(actors.keeper, "Keeper setOperator(CreditVault v3) on cUSDCMock", {
     address: CANONICAL.cUsdcMock,
     abi: ABI.cUsdcMock,
     functionName: "setOperator",
     args: [DEPLOYED.creditVault, operatorExpiry],
   });
 
-  // Record exact Keeper cUSDCMock balance BEFORE healthy probe
-  console.log("  Reading Keeper cUSDCMock baseline before healthy probe...");
+  // Record exact Keeper cUSDCMock & cWBNBMock baselines BEFORE healthy probe (cWBNBMock is reused from v2)
+  console.log("  Reading Keeper cUSDCMock & cWBNBMock baselines before healthy probe...");
   await sleep(10_000);
-  const keeperCusdcBeforeProbeH = await publicClient.readContract({
-    address: CANONICAL.cUsdcMock,
-    abi: ABI.cUsdcMock,
-    functionName: "confidentialBalanceOf",
-    args: [actors.keeper.address],
-  });
+  const [keeperCusdcBeforeProbeH, keeperCwbnbBeforeProbeH] = await Promise.all([
+    publicClient.readContract({
+      address: CANONICAL.cUsdcMock,
+      abi: ABI.cUsdcMock,
+      functionName: "confidentialBalanceOf",
+      args: [actors.keeper.address],
+    }),
+    publicClient.readContract({
+      address: DEPLOYED.cWbnbMock,
+      abi: ABI.cWbnbMock,
+      functionName: "confidentialBalanceOf",
+      args: [actors.keeper.address],
+    }),
+  ]);
+  const ZERO_HANDLE = "0x0000000000000000000000000000000000000000000000000000000000000000";
+  const baselineInputs = [{ encryptedValue: keeperCusdcBeforeProbeH, contractAddress: CANONICAL.cUsdcMock }];
+  if (keeperCwbnbBeforeProbeH !== ZERO_HANDLE) {
+    baselineInputs.push({ encryptedValue: keeperCwbnbBeforeProbeH, contractAddress: DEPLOYED.cWbnbMock });
+  }
   const keeperBaselineDec = await decryptWithRetry(
     actors.keeper,
-    [{ encryptedValue: keeperCusdcBeforeProbeH, contractAddress: CANONICAL.cUsdcMock }],
-    "Keeper cUSDC baseline"
+    baselineInputs,
+    "Keeper cUSDC/cWBNB baselines"
   );
   const keeperCusdcBaseline = BigInt(keeperBaselineDec[keeperCusdcBeforeProbeH]);
-  console.log(`  Keeper cUSDC baseline: ${keeperCusdcBaseline}`);
+  const keeperCwbnbBaseline =
+    keeperCwbnbBeforeProbeH === ZERO_HANDLE ? 0n : BigInt(keeperBaselineDec[keeperCwbnbBeforeProbeH]);
+  console.log(`  Keeper baselines: cUSDC=${keeperCusdcBaseline}, cWBNB=${keeperCwbnbBaseline}`);
 
   let healthyLiqTx;
   {
@@ -824,12 +842,13 @@ async function main() {
     args: [1n],
   });
 
+  const keeperPreInputs = [{ encryptedValue: keeperUsdcHandlePre, contractAddress: CANONICAL.cUsdcMock }];
+  if (keeperWbnbHandlePre !== ZERO_HANDLE) {
+    keeperPreInputs.push({ encryptedValue: keeperWbnbHandlePre, contractAddress: DEPLOYED.cWbnbMock });
+  }
   const keeperPreDec = await decryptWithRetry(
     actors.keeper,
-    [
-      { encryptedValue: keeperUsdcHandlePre, contractAddress: CANONICAL.cUsdcMock },
-      { encryptedValue: keeperWbnbHandlePre, contractAddress: DEPLOYED.cWbnbMock },
-    ],
+    keeperPreInputs,
     "Keeper pre-shock balances"
   );
   const curatorLiq1Dec = await decryptWithRetry(
@@ -838,18 +857,21 @@ async function main() {
     "Curator liquidationTriggered[1]"
   );
 
+  const keeperPreCwbnb =
+    keeperWbnbHandlePre === ZERO_HANDLE ? 0n : BigInt(keeperPreDec[keeperWbnbHandlePre]);
   const preShockProof = {
     liquidationTriggeredHandle: liq1TriggeredHandle,
     liquidationTriggeredClear: Boolean(curatorLiq1Dec[liq1TriggeredHandle]),
     keeperCusdcBalanceClear: BigInt(keeperPreDec[keeperUsdcHandlePre]).toString(),
     keeperCusdcDeltaMicro: (BigInt(keeperPreDec[keeperUsdcHandlePre]) - keeperCusdcBaseline).toString(),
-    keeperCwbnbBalanceClear: BigInt(keeperPreDec[keeperWbnbHandlePre]).toString(),
+    keeperCwbnbBalanceClear: keeperPreCwbnb.toString(),
+    keeperCwbnbDeltaMicro: (keeperPreCwbnb - keeperCwbnbBaseline).toString(),
   };
   console.log("  Pre-shock healthy probe KMS proof:", preShockProof);
   if (
     preShockProof.liquidationTriggeredClear !== false ||
     preShockProof.keeperCusdcDeltaMicro !== "0" ||
-    preShockProof.keeperCwbnbBalanceClear !== "0"
+    preShockProof.keeperCwbnbDeltaMicro !== "0"
   ) {
     throw new Error(`Healthy probe invariant failed: ${JSON.stringify(preShockProof)}`);
   }
@@ -1098,6 +1120,8 @@ async function main() {
 
   const keeperPostShockCusdc = BigInt(keeperDec[keeperCusdcH]);
   const keeperPostShockDelta = keeperPostShockCusdc - keeperCusdcBaseline;
+  const keeperPostShockCwbnb = BigInt(keeperDec[keeperCwbnbH]);
+  const keeperPostShockCwbnbSeized = keeperPostShockCwbnb - keeperCwbnbBaseline;
 
   const authorizedProofs = {
     curator: {
@@ -1133,7 +1157,8 @@ async function main() {
       preShockCwbnbBalanceMicro: preShockProof.keeperCwbnbBalanceClear,
       postShockCusdcBalanceMicro: keeperPostShockCusdc.toString(),
       postShockCusdcDeltaMicro: keeperPostShockDelta.toString(),
-      postShockCwbnbBalanceMicro: BigInt(keeperDec[keeperCwbnbH]).toString(),
+      postShockCwbnbBalanceMicro: keeperPostShockCwbnb.toString(),
+      postShockCwbnbSeizedMicro: keeperPostShockCwbnbSeized.toString(),
       expectedSeizedCwbnbMicro: EXPECTED_SEIZED_CWBNB.toString(),
     },
     verifier: {
@@ -1155,16 +1180,16 @@ async function main() {
     },
   };
 
-  console.log("\nAuthorized KMS Decryption Proofs (v2):");
+  console.log("\nAuthorized KMS Decryption Proofs (v3):");
   console.log(JSON.stringify(authorizedProofs, null, 2));
 
   // Fail-closed mathematical assertions
   if (authorizedProofs.curator.liquidation2Triggered !== true) {
     throw new Error("Expected liquidation #2 to trigger under $220 shock!");
   }
-  if (authorizedProofs.keeper.postShockCwbnbBalanceMicro !== EXPECTED_SEIZED_CWBNB.toString()) {
+  if (keeperPostShockCwbnbSeized !== EXPECTED_SEIZED_CWBNB) {
     throw new Error(
-      `Expected Keeper seized cWBNB ${EXPECTED_SEIZED_CWBNB}, got ${authorizedProofs.keeper.postShockCwbnbBalanceMicro}`
+      `Expected Keeper seized cWBNB delta ${EXPECTED_SEIZED_CWBNB}, got ${keeperPostShockCwbnbSeized}`
     );
   }
   if (keeperPostShockDelta !== -LIQ_REPAY_CAP) {
@@ -1272,13 +1297,13 @@ async function main() {
 
   const deploymentsJson = toJsonSafe({
     protocol: "BasaltCredit",
-    version: "v2 (Phase 4.5 P0 Audit Remediated)",
-    phase: "Phase 4.5 — V2 Live BSC Testnet Deployment, Sourcify Verification & Multi-Party KMS Proofs",
+    version: "v3 (Audit Remediated — Principal-Only LP Withdrawals)",
+    phase: "V3 Live BSC Testnet Deployment, Sourcify Verification & Multi-Party KMS Proofs",
     generatedAtUtc: new Date().toISOString(),
     network: {
       name: "BNB Smart Chain Testnet",
       chainId: 97,
-      rpcUrl,
+      rpcUrl: "https://data-seed-prebsc-1-s1.bnbchain.org:8545",
       relayerUrl: CANONICAL.relayerUrl,
       explorerBaseUrl: "https://testnet.bscscan.com",
     },
@@ -1313,7 +1338,7 @@ async function main() {
         liquidationTriggeredHandle: liq2TriggeredH,
         liquidationTriggeredClear: authorizedProofs.curator.liquidation2Triggered,
         keeperCusdcDeltaMicro: keeperPostShockDelta.toString(),
-        keeperCwbnbSeizedMicro: authorizedProofs.keeper.postShockCwbnbBalanceMicro,
+        keeperCwbnbSeizedMicro: keeperPostShockCwbnbSeized.toString(),
       },
     },
     onChainKmsBreachProof: breachProofReceipt,

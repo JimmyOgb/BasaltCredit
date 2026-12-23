@@ -21,7 +21,7 @@ const jetbrainsMono = JetBrains_Mono({
 export const metadata: Metadata = {
   title: "BasaltCredit — Institutional Credit Without Public Liquidation Cliffs",
   description:
-    "Confidential private credit and anti-liquidation-hunting yield vault on BNB Smart Chain Testnet (Chain ID 97), powered by Zama FHEVM and dual ERC-7984 custody.",
+    "Confidential private credit vault with a realized-interest reserve and anti-liquidation-hunting engine on BNB Smart Chain Testnet (Chain ID 97), powered by Zama FHEVM and dual ERC-7984 custody.",
 };
 
 export default function RootLayout({

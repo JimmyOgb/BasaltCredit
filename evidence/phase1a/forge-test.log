@@ -1,30 +1,30 @@
-Compiling 1 files with Solc 0.8.27
-Solc 0.8.27 finished in 28.53s
+Compiling 2 files with Solc 0.8.27
+Solc 0.8.27 finished in 34.11s
 Compiler run successful!
 
-Ran 22 tests for test/CreditVault.t.sol:CreditVaultTest
-[PASS] testFuzz_badDebtLiquidationCapsKeeperAndConservesAccounting(uint64,uint64) (runs: 64, μ: 7000586, ~: 7000825)
+Ran 23 tests for test/CreditVault.t.sol:CreditVaultTest
+[PASS] testFuzz_badDebtLiquidationCapsKeeperAndConservesAccounting(uint64,uint64) (runs: 64, μ: 7000585, ~: 7000844)
 Logs:
-  Bound result 385230232
-  Bound result 5159
+  Bound result 499000201
+  Bound result 527
 
-[PASS] testFuzz_hourlyInterestAccrualExactFloor(uint64,uint16) (runs: 64, μ: 6021585, ~: 6021552)
+[PASS] testFuzz_hourlyInterestAccrualExactFloor(uint64,uint16) (runs: 64, μ: 6021515, ~: 6021553)
 Logs:
-  Bound result 169774501851
-  Bound result 1
+  Bound result 499999000201
+  Bound result 1659
 
-[PASS] testFuzz_oraclePriceScalingAndShockBounds(uint64) (runs: 64, μ: 182022, ~: 181831)
+[PASS] testFuzz_oraclePriceScalingAndShockBounds(uint64) (runs: 64, μ: 182053, ~: 182242)
 Logs:
-  Bound result 551612
+  Bound result 5727
 
 [PASS] test_accessControlAndOracleStalenessGuards() (gas: 7900)
 [PASS] test_backofficeTokenViewDelegationAndRevocation() (gas: 287721)
-[PASS] test_defaultRiskProfileEnablesOneWalletJudgeSandboxWithCuratorOnlyAcl() (gas: 7043167)
-[PASS] test_depositLpAndSupplyCollateralClampBeforeTransfer() (gas: 3600057)
-[PASS] test_emptyWalletFailsSolvencyPassport() (gas: 3289078)
-[PASS] test_frequentBorrowZeroCannotEraseInterest() (gas: 126515858)
-[PASS] test_fullCreditLifecycleWithInterestAndYield() (gas: 7238783)
-[PASS] test_hcuAndDepthBudgetAcrossAllCoreOperations() (gas: 17546065)
+[PASS] test_defaultRiskProfileEnablesOneWalletJudgeSandboxWithCuratorOnlyAcl() (gas: 7043179)
+[PASS] test_depositLpAndSupplyCollateralClampBeforeTransfer() (gas: 3600020)
+[PASS] test_emptyWalletFailsSolvencyPassport() (gas: 3288994)
+[PASS] test_frequentBorrowZeroCannotEraseInterest() (gas: 126515654)
+[PASS] test_fullCreditLifecycleWithInterestAndYield() (gas: 7060138)
+[PASS] test_hcuAndDepthBudgetAcrossAllCoreOperations() (gas: 17367468)
 Logs:
   [HCU] setBorrowerRiskProfile tx: 830000
   [HCU] setBorrowerRiskProfile depth: 368000
@@ -48,20 +48,21 @@ Logs:
   [HCU] liquidate(healthy_with_interest) depth: 4382000
   [HCU] liquidate(shocked_with_interest) tx: 10525064
   [HCU] liquidate(shocked_with_interest) depth: 4382000
-  [HCU] withdrawLP(realized_backed) tx: 3253032
-  [HCU] withdrawLP(realized_backed) depth: 2007000
+  [HCU] withdrawLP(principal_only) tx: 1699032
+  [HCU] withdrawLP(principal_only) depth: 996000
 
-[PASS] test_healthyLiquidationHuntSilentlyZeroesThenShockTriggersRealLiquidation() (gas: 9001462)
-[PASS] test_idleLpDepositsNeverAccrueUnbackedYieldAndWithdrawCleanly() (gas: 9657234)
-[PASS] test_kmsBreachCheckAndReplayProtection() (gas: 4741655)
+[PASS] test_healthyLiquidationHuntSilentlyZeroesThenShockTriggersRealLiquidation() (gas: 9001438)
+[PASS] test_idleLpDepositsNeverAccrueUnbackedYieldAndWithdrawCleanly() (gas: 9277664)
+[PASS] test_kmsBreachCheckAndReplayProtection() (gas: 4741715)
+[PASS] test_lateDepositorCannotDrainRealizedInterestReserve() (gas: 9285334)
 [PASS] test_oracleRejectsStaleRoundAndFutureTimestamp() (gas: 172891)
-[PASS] test_overBorrowSilentlyZeroAndCuratorCeilingHiddenFromBorrower() (gas: 5371141)
-[PASS] test_overLtvBorrowSilentlyZero() (gas: 5532630)
-[PASS] test_severeBadDebtCapsKeeperRepayment() (gas: 6995172)
-[PASS] test_solvencyAndPositionPassportsWithStrictIsolation() (gas: 5669479)
-[PASS] test_unfundedKeeperSeizesZeroCollateral() (gas: 6484735)
-[PASS] test_withdrawCollateralRespectsLtvSilently() (gas: 6316024)
+[PASS] test_overBorrowSilentlyZeroAndCuratorCeilingHiddenFromBorrower() (gas: 5371201)
+[PASS] test_overLtvBorrowSilentlyZero() (gas: 5532582)
+[PASS] test_severeBadDebtCapsKeeperRepayment() (gas: 6995196)
+[PASS] test_solvencyAndPositionPassportsWithStrictIsolation() (gas: 5669491)
+[PASS] test_unfundedKeeperSeizesZeroCollateral() (gas: 6484759)
+[PASS] test_withdrawCollateralRespectsLtvSilently() (gas: 6316120)
 [PASS] test_zeroBalanceDepositAndSupplyCannotInflateVaultBooks() (gas: 1563682)
-Suite result: ok. 22 passed; 0 failed; 0 skipped; finished in 14.48s (34.61s CPU time)
+Suite result: ok. 23 passed; 0 failed; 0 skipped; finished in 15.10s (39.73s CPU time)
 
-Ran 1 test suite in 14.53s (14.48s CPU time): 22 tests passed, 0 failed, 0 skipped (22 total tests)
+Ran 1 test suite in 15.17s (15.10s CPU time): 23 tests passed, 0 failed, 0 skipped (23 total tests)

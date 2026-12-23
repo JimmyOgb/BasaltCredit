@@ -1,9 +1,9 @@
 {
   "url": "https://basalt-ten.vercel.app/app",
   "deployerAddress": "0xE4220c4b71877bb94EB173f467ef5c5557017085",
-  "startBalanceTbnb": "0.11928057",
-  "remainingBalanceTbnb": "0.115629732",
-  "oracleLivePriceUsd": "447.95",
+  "startBalanceTbnb": "0.08892114",
+  "remainingBalanceTbnb": "0.08531993",
+  "oracleLivePriceUsd": "450.33",
   "oracleIsShocked": false,
   "eip712PermitsSigned": 1,
   "renderedDecryptedLpBalanceUsd": "100.00",
@@ -16,65 +16,64 @@
   "transactions": [
     {
       "index": 1,
-      "txHash": "0x1d7aeee97cc17b7bdb5c96c651961ea8672e1b9cb0a7a3631624ddcbfb9211ca",
+      "txHash": "0xfe1b31dd008eda5c738092438fe19d4957abb8c3c34c0c03d36211d16eca2af9",
       "to": "0xF468c93b4F9c5Fc72698d0674B7C5c61ceD124DC",
       "selector": "0x40c10f19",
-      "blockNumber": 150084192,
+      "blockNumber": 150139740,
       "gasUsed": 52587,
       "status": 1,
-      "bscScan": "https://testnet.bscscan.com/tx/0x1d7aeee97cc17b7bdb5c96c651961ea8672e1b9cb0a7a3631624ddcbfb9211ca"
+      "bscScan": "https://testnet.bscscan.com/tx/0xfe1b31dd008eda5c738092438fe19d4957abb8c3c34c0c03d36211d16eca2af9"
     },
     {
       "index": 2,
-      "txHash": "0x8e7772e61c336ae9e32c2956bb2e430374ab450d877dec3727429488c7ec0bf8",
+      "txHash": "0x0f1c6051ebcf6385332d9de80a17bc1e237a56d2ca0dcca5cf077d40a15e8213",
       "to": "0xF468c93b4F9c5Fc72698d0674B7C5c61ceD124DC",
       "selector": "0x095ea7b3",
-      "blockNumber": 150084196,
+      "blockNumber": 150139744,
       "gasUsed": 46904,
       "status": 1,
-      "bscScan": "https://testnet.bscscan.com/tx/0x8e7772e61c336ae9e32c2956bb2e430374ab450d877dec3727429488c7ec0bf8"
+      "bscScan": "https://testnet.bscscan.com/tx/0x0f1c6051ebcf6385332d9de80a17bc1e237a56d2ca0dcca5cf077d40a15e8213"
     },
     {
       "index": 3,
-      "txHash": "0x524574aa5995cc4fedb778054f07e3389c1df972109a994eb759bb54c786c138",
+      "txHash": "0x1aec440bdcb496e96d504de8742069d45eb9eb56315c3f853b8e7321d0eef735",
       "to": "0xbD875FBC6048461f703691793049Da082CeF9e78",
       "selector": "0xbf376c7a",
-      "blockNumber": 150084200,
-      "gasUsed": 374973,
+      "blockNumber": 150139748,
+      "gasUsed": 349572,
       "status": 1,
-      "bscScan": "https://testnet.bscscan.com/tx/0x524574aa5995cc4fedb778054f07e3389c1df972109a994eb759bb54c786c138"
+      "bscScan": "https://testnet.bscscan.com/tx/0x1aec440bdcb496e96d504de8742069d45eb9eb56315c3f853b8e7321d0eef735"
     },
     {
       "index": 4,
-      "txHash": "0xce59d1b9b489c9da60ba9dee4e6c763529fca80bb6c0451eb7f49de73b440008",
+      "txHash": "0x196a406859c236f00341df8951a8cd13ada642118a6bece7d3d23e5481362f43",
       "to": "0xbD875FBC6048461f703691793049Da082CeF9e78",
       "selector": "0xd4febb96",
-      "blockNumber": 150084248,
+      "blockNumber": 150139752,
       "gasUsed": 51210,
       "status": 1,
-      "bscScan": "https://testnet.bscscan.com/tx/0xce59d1b9b489c9da60ba9dee4e6c763529fca80bb6c0451eb7f49de73b440008"
+      "bscScan": "https://testnet.bscscan.com/tx/0x196a406859c236f00341df8951a8cd13ada642118a6bece7d3d23e5481362f43"
     },
     {
       "index": 5,
-      "txHash": "0xd4df719839916de1be00eb2ecc5c229846c561dae92ef44d153ed78bbbbcd644",
-      "to": "0x14FCc69FD5d591D198311197221a1B2BeF3593FE",
+      "txHash": "0xef87b1e22e07ffc5ec2f3c046eea98a6db871c026a035a6c7500cf2e981b5cc2",
+      "to": "0x7F465d6C46aA880eDDF08FB8F19fC3598674E321",
       "selector": "0x00a146e4",
-      "blockNumber": 150084392,
-      "gasUsed": 961864,
+      "blockNumber": 150139865,
+      "gasUsed": 961852,
       "status": 1,
-      "bscScan": "https://testnet.bscscan.com/tx/0xd4df719839916de1be00eb2ecc5c229846c561dae92ef44d153ed78bbbbcd644"
+      "bscScan": "https://testnet.bscscan.com/tx/0xef87b1e22e07ffc5ec2f3c046eea98a6db871c026a035a6c7500cf2e981b5cc2"
     },
     {
       "index": 6,
-      "txHash": "0x9eba6bf3b3993e48e60ef2be54cb97b5ec4ea6a4d083a236dee04ea7b2a05679",
-      "to": "0x14FCc69FD5d591D198311197221a1B2BeF3593FE",
+      "txHash": "0x37cfea66fdda6afc4eecec4770d6cd3320afaa1de4ad4640bf09375ca28f7e35",
+      "to": "0x7F465d6C46aA880eDDF08FB8F19fC3598674E321",
       "selector": "0x3f92b3dc",
-      "blockNumber": 150084485,
-      "gasUsed": 2163300,
+      "blockNumber": 150139972,
+      "gasUsed": 2139085,
       "status": 1,
-      "bscScan": "https://testnet.bscscan.com/tx/0x9eba6bf3b3993e48e60ef2be54cb97b5ec4ea6a4d083a236dee04ea7b2a05679"
+      "bscScan": "https://testnet.bscscan.com/tx/0x37cfea66fdda6afc4eecec4770d6cd3320afaa1de4ad4640bf09375ca28f7e35"
     }
   ],
-  "renderedDecryptedWalletCusdcUsd": "9900.00",
-  "note": "Visual verification of live-browser-kms-decrypted.png confirms .00 LP deposit and .00 cUSDC wallet balance rendered inside @number-flow/react Shadow DOM with zero console/page errors."
+  "creditVaultV3": "0x7F465d6C46aA880eDDF08FB8F19fC3598674E321"
 }

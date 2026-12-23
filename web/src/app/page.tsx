@@ -12,18 +12,18 @@ const STEPS = [
   {
     num: "01",
     title: "Institutional LPs Supply Real cUSDCMock",
-    body: "Liquidity providers wrap USDCMock into Zama's canonical ERC-7984 cUSDCMock and deposit into CreditVault with pre-transfer capacity capping. LP yield is strictly backed by realized borrower interest—idle deposits never mint unbacked yield.",
-    proofLabel: "TX #8 · LP Deposit ($25,000 cUSDC)",
-    txHash: "0x3985e6ed3d2fa63b4594c75867c2d901da027d2ee26af9fc8d6fbfb5369fb31c",
-    badge: "Realized-Yield Custody",
+    body: "Liquidity providers wrap USDCMock into Zama's canonical ERC-7984 cUSDCMock and deposit into CreditVault with pre-transfer capacity capping. LP principal withdrawals are live (capped strictly to each LP's own encrypted principal); repaid borrower interest accrues transparently in the vault reserve while fair pro-rata encrypted yield distribution is planned on the roadmap.",
+    proofLabel: "TX #13 · LP Deposit ($25,000 cUSDC)",
+    txHash: "0x9ddbecd78e35987ccd73e6ecc5a760c7da6163e8afd39cb5e4354771c8825855",
+    badge: "Principal-Safe Custody",
     badgeVariant: "emerald" as const,
   },
   {
     num: "02",
     title: "Oblivious Credit Underwriting",
     body: "An immutable Risk Curator sets encrypted credit ceilings, max LTV, and liquidation thresholds under curator-only ACL. Borrowers draw credit against encrypted cWBNBMock collateral while over-limit draws settle 0 silently without reverting.",
-    proofLabel: "TX #25 · Over-Ceiling Draw -> Silent 0",
-    txHash: "0xcb56b63e09c29e7dc8bfee69460f91355704b89acac75486534e24f125f6d7b5",
+    proofLabel: "TX #30 · Over-Ceiling Draw -> Silent 0",
+    txHash: "0x9f889fedabcac4028bbf6f4dc2c741afb3a36ca5d4a3607b02978ddbae238653",
     badge: "ACL Denied on Ceiling",
     badgeVariant: "crimson" as const,
   },
@@ -31,7 +31,7 @@ const STEPS = [
     num: "03",
     title: "Zero-Revert Anti-Liquidation-Hunting",
     body: "No public liquidation price or position sizes exist on-chain. Healthy liquidation probes execute inside FHE and silently settle 0 repaid / 0 seized with no revert; underwater positions settle atomically with a bad-debt repayment cap protecting keepers from overpayment.",
-    proofLabel: "TX #31 · Healthy Probe (2,195,631 gas, 0 seized)",
+    proofLabel: "TX #36 · Healthy Probe (2,171,416 gas, 0 seized)",
     txHash: DEPLOYMENTS.liquidationComparison.healthyProbeSilentZero.txHash,
     badge: "Silent Zero Settlement",
     badgeVariant: "crimson" as const,
@@ -40,8 +40,8 @@ const STEPS = [
     num: "04",
     title: "Point-in-Time 1-Bit Passports & Reconciliation",
     body: "Borrowers and LPs mint isolated point-in-time 1-bit ebool Passports (with nonzero collateral guard and block/timestamp metadata), while optional IACL delegation configures Goldsky zama.decrypted_transfers reconciliation.",
-    proofLabel: "TX #16 · Solvency Passport #2 (>= 1.50x)",
-    txHash: "0x32d4028516ea6f93b855681c0a6131ed2050df13fedbbc2a11fa1a6921847650",
+    proofLabel: "TX #21 · Solvency Passport #2 (>= 1.50x)",
+    txHash: "0x584fc2ba86fa8af9bf425ed0bf418c6df3b1e2a411013fe665f4933c9c2371fc",
     badge: "1-Bit Selective Disclosure",
     badgeVariant: "emerald" as const,
   },
@@ -139,7 +139,7 @@ export default function HomePage() {
             href="/proof"
             className="inline-flex items-center gap-1 font-mono text-xs text-[#111110] hover:underline"
           >
-            View all 36 verified v2 receipts
+            View all 41 verified v3 receipts
             <ArrowRight className="h-3.5 w-3.5" />
           </Link>
         </div>
@@ -186,7 +186,7 @@ export default function HomePage() {
           </div>
           <p className="text-xs text-[#57534E]">
             Use one MetaMask wallet on <span className="font-mono">/app</span> (default $50k / 75% /
-            85% sandbox profile pre-configured) or audit all 36 seeded v2 Chain 97 transactions on{" "}
+            85% sandbox profile pre-configured) or audit all 41 seeded v3 Chain 97 transactions on{" "}
             <span className="font-mono">/proof</span> without connecting a wallet.
           </p>
         </div>

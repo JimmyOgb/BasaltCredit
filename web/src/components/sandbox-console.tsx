@@ -907,7 +907,7 @@ export function SandboxConsole() {
                   <strong className="font-semibold text-[#111110]">
                     No MetaMask or 0 tBNB?
                   </strong>{" "}
-                  Inspect all 36 verified Chain 97 transactions, silent-zero liquidation proofs, and
+                  Inspect all 41 verified v3 Chain 97 transactions, silent-zero liquidation proofs, and
                   live <span className="font-mono text-[#111110]">ACL Denied</span> checks
                   wallet-free — or grab free testnet gas before connecting.
                 </>
@@ -1157,23 +1157,26 @@ export function SandboxConsole() {
       {/* Four Hairline Role Tabs */}
       <Tabs defaultValue="borrower" className="w-full">
         <TabsList>
-          <TabsTrigger value="lp">LP Yield Vault</TabsTrigger>
+          <TabsTrigger value="lp">LP Liquidity Vault</TabsTrigger>
           <TabsTrigger value="borrower">Borrower Credit</TabsTrigger>
           <TabsTrigger value="keeper">Keeper Liquidation Probe</TabsTrigger>
           <TabsTrigger value="curator">Curator Controls</TabsTrigger>
         </TabsList>
 
-        {/* TAB 1: LP YIELD VAULT */}
+        {/* TAB 1: LP LIQUIDITY VAULT */}
         <TabsContent value="lp" className="space-y-4">
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <Card>
               <CardHeader>
-                <CardTitle>Supply &amp; Withdraw cUSDCMock (Realized-Interest-Backed)</CardTitle>
+                <CardTitle>Supply &amp; Withdraw cUSDCMock (Principal-Only Custody)</CardTitle>
                 <CardDescription>
                   Deposits pre-cap at remaining vault capacity before pulling tokens so excess funds
-                  never enter custody uncredited. Withdrawals clamp principal cleanly to{" "}
-                  <span className="font-mono">_poolPrincipalCash</span> and bound any yield strictly
-                  by actual repaid borrower interest (<span className="font-mono">_realizedInterestPool</span>).
+                  never enter custody uncredited. <strong>LP principal withdrawals are live</strong>{" "}
+                  and strictly capped to your own encrypted principal balance &amp;{" "}
+                  <span className="font-mono">_poolPrincipalCash</span> via branchless{" "}
+                  <span className="font-mono">FHE.select</span>; repaid borrower interest accrues
+                  transparently in the vault reserve (<span className="font-mono">_realizedInterestPool</span>)
+                  while fair pro-rata encrypted yield distribution is on the roadmap.
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
@@ -1194,7 +1197,7 @@ export function SandboxConsole() {
 
                 <div className="space-y-1.5 border-t border-[#E7E5E4] pt-4">
                   <label className="font-mono text-[11px] text-[#57534E]">
-                    Withdraw Amount (cUSDCMock · Clamped to Pool Cash)
+                    Withdraw Principal (cUSDCMock · Capped to Own Principal &amp; Pool Cash)
                   </label>
                   <div className="flex gap-2">
                     <Input value={lpWithdrawAmt} onChange={(e) => setLpWithdrawAmt(e.target.value)} />

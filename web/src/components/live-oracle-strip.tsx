@@ -86,7 +86,7 @@ export function LiveOracleStrip() {
 
         <div className="rounded-sm border border-[#E7E5E4] bg-[#FFFFFF] p-4">
           <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#57534E]">
-            Liquidate Peak HCU (v2)
+            Liquidate Peak HCU (v3)
           </span>
           <div className="mt-2 font-mono text-2xl font-semibold text-[#111110] tnum">
             <NumberFlow value={10.53} format={{ minimumFractionDigits: 2, maximumFractionDigits: 2 }} />M
@@ -120,7 +120,7 @@ export function LiveOracleStrip() {
           <div className="mt-2 font-mono text-2xl font-semibold text-[#111110] tnum">
             {meta ? (meta.borrowAprBps / 100).toFixed(2) : "8.00"}%
             <span className="ml-1.5 text-xs font-normal text-[#57534E]">
-              Borrow · Realized LP Yield
+              Borrow · Realized Reserve
             </span>
           </div>
           <div className="mt-2 flex items-center justify-between gap-2">
@@ -128,7 +128,7 @@ export function LiveOracleStrip() {
               {meta?.defaultProfileConfigured ?? true ? "Sandbox Ready" : "Curator Setup"}
             </Badge>
             <span className="font-mono text-[10px] text-[#57534E] tnum">
-              {meta ? `${meta.borrowNonce} borrows · ${meta.passportNonce} passports` : "36 seeded v2 txs"}
+              {meta ? `${meta.borrowNonce} borrows · ${meta.passportNonce} passports` : "41 seeded v3 txs"}
             </span>
           </div>
         </div>

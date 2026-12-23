@@ -29,7 +29,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
-const KEY_TX_STEPS = new Set([1, 2, 3, 8, 9, 14, 15, 16, 17, 24, 25, 26, 31, 32, 33, 34, 35, 36]);
+const KEY_TX_STEPS = new Set([6, 7, 8, 13, 14, 19, 20, 21, 22, 29, 30, 31, 36, 37, 38, 39, 40, 41]);
 
 const VISIBILITY_ROWS = [
   {
@@ -198,8 +198,8 @@ export function ProofExplorer() {
       <div className="flex flex-col justify-between gap-4 border-b border-[#E7E5E4] pb-5 md:flex-row md:items-end">
         <div className="space-y-1.5">
           <div className="flex flex-wrap items-center gap-2">
-            <Badge variant="emerald">WALLET-FREE PROOF EXPLORER · V2</Badge>
-            <Badge variant="neutral">36 LIVE CHAIN 97 RECEIPTS</Badge>
+            <Badge variant="emerald">WALLET-FREE PROOF EXPLORER · V3</Badge>
+            <Badge variant="neutral">41 LIVE CHAIN 97 RECEIPTS</Badge>
             {liveOracle && (
               <Badge variant={liveOracle.isShocked ? "ochre" : "emerald"}>
                 Oracle Live: ${liveOracle.priceUsd.toFixed(2)} (
@@ -212,7 +212,8 @@ export function ProofExplorer() {
           </h1>
           <p className="text-xs text-[#57534E]">
             Every transaction hash, gas readout, KMS decryption, and ACL denial below comes directly
-            from our verified Phase 2 multi-party deployment on BNB Smart Chain Testnet.
+            from our verified v3 multi-party deployment on BNB Smart Chain Testnet (principal-only LP
+            withdrawals active; repaid borrower interest accrues transparently in the vault reserve).
           </p>
         </div>
 
@@ -264,7 +265,7 @@ export function ProofExplorer() {
               </div>
               <CardDescription>
                 Keeper attempted to liquidate healthy Borrower1 (10 cWBNB / $2,500 debt) at live
-                Chainlink BNB price ($450.88). No public liquidation price or position size exposed.
+                Chainlink BNB price ($450.74). No public liquidation price or position size exposed.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-3 font-mono text-xs tnum">
@@ -375,21 +376,21 @@ export function ProofExplorer() {
             </p>
             <div className="flex flex-wrap gap-3 font-mono text-[11px] tnum">
               <a
-                href={bscScanTx("0xcb56b63e09c29e7dc8bfee69460f91355704b89acac75486534e24f125f6d7b5")}
+                href={bscScanTx("0x9f889fedabcac4028bbf6f4dc2c741afb3a36ca5d4a3607b02978ddbae238653")}
                 target="_blank"
                 rel="noreferrer"
                 className="inline-flex items-center gap-1 text-[#111110] underline"
               >
-                TX #25 Silent 0
+                TX #30 Silent 0
                 <ArrowUpRight className="h-3 w-3" />
               </a>
               <a
-                href={bscScanTx("0x683b590324a41b0b0b053d7c34e5b37027b94d04f04d272d80951403722a088a")}
+                href={bscScanTx("0x7da27554da0660088f1af3369b11a2d7168b1d538eaba9e7ea3b50f29bb45aaf")}
                 target="_blank"
                 rel="noreferrer"
                 className="inline-flex items-center gap-1 text-[#15803D] underline"
               >
-                TX #26 Repay $200
+                TX #31 Repay $200
                 <ArrowUpRight className="h-3 w-3" />
               </a>
             </div>
@@ -411,7 +412,7 @@ export function ProofExplorer() {
               rel="noreferrer"
               className="inline-flex items-center gap-1 font-mono text-[11px] text-[#111110] underline tnum"
             >
-              TX #34 · {shortHash(breach.verifyTxHash, 6, 4)}
+              TX #39 · {shortHash(breach.verifyTxHash, 6, 4)}
               <ArrowUpRight className="h-3 w-3" />
             </a>
           </Card>
@@ -437,7 +438,7 @@ export function ProofExplorer() {
               rel="noreferrer"
               className="inline-flex items-center gap-1 font-mono text-[11px] text-[#111110] underline tnum"
             >
-              TX #36 · {shortHash(DEPLOYMENTS.oracleVerification.clearPriceShockTx.txHash, 6, 4)}
+              TX #41 · {shortHash(DEPLOYMENTS.oracleVerification.clearPriceShockTx.txHash, 6, 4)}
               <ArrowUpRight className="h-3 w-3" />
             </a>
           </Card>
@@ -657,10 +658,10 @@ export function ProofExplorer() {
         <CardHeader>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <CardTitle>Verified Phase 2 Chain 97 Transaction Ledger</CardTitle>
+              <CardTitle>Verified v3 Chain 97 Transaction Ledger</CardTitle>
               <CardDescription>
-                Real v2 multi-party transactions executed on BSC Testnet (blocks 150,078,486 –
-                150,079,178). Click any hash to inspect live on BscScan.
+                Real v3 multi-party transactions executed on BSC Testnet (blocks 150,136,104 –
+                150,136,932). Click any hash to inspect live on BscScan.
               </CardDescription>
             </div>
             <div className="flex gap-1.5">
@@ -814,9 +815,9 @@ export function ProofExplorer() {
         </CardHeader>
         <CardContent className="space-y-3">
           <div className="rounded-sm border border-[#E7E5E4] bg-[#FAFAF8] p-3.5 font-mono text-[11px] leading-relaxed text-[#111110] tnum overflow-x-auto">
-            <div>dataset_name: zama.decrypted_transfers (version: 1.0.0, chain_id: 97, start_at: 150077423)</div>
+            <div>dataset_name: zama.decrypted_transfers (version: 1.0.0, chain_id: 97, start_at: 150135576)</div>
             <div>
-              tokens: &quot;{ADDRESSES.cUsdcMock},{ADDRESSES.cWbnbMock}&quot;
+              credit_vault: &quot;{ADDRESSES.creditVault}&quot; · tokens: &quot;{ADDRESSES.cUsdcMock},{ADDRESSES.cWbnbMock}&quot;
             </div>
             <div>
               delegation: CreditVault.delegateTokenViewToBackoffice(...) + holder IACL.delegateForUserDecryption(...)
@@ -839,9 +840,11 @@ export function ProofExplorer() {
         <CardHeader>
           <CardTitle>Explicit Privacy, Inference &amp; Testnet Trust Disclosures</CardTitle>
           <CardDescription>
-            Honest engineering boundaries enforced in BasaltCredit v2 contracts and documentation —
-            no public liquidation price or position sizes exist on-chain, while interactive inference
-            and public metadata edges are explicitly disclosed.
+            Honest engineering boundaries enforced in BasaltCredit v3 contracts and documentation —
+            no public liquidation price or position sizes exist on-chain, LP principal withdrawals
+            are live while repaid borrower interest accrues transparently in the vault reserve (fair
+            pro-rata encrypted yield distribution is on the roadmap), and public metadata edges are
+            explicitly disclosed.
           </CardDescription>
         </CardHeader>
         <CardContent className="grid grid-cols-1 gap-4 md:grid-cols-2 text-xs text-[#57534E]">
@@ -851,8 +854,8 @@ export function ProofExplorer() {
             </h4>
             <p className="leading-relaxed">
               Wallet addresses, timestamps, and liquidation tx existence remain public on BSC
-              (supporting KYT/AML screening). Live Chain 97 gas differed by ~3.5% between
-              Liquidation #1 (2,195,631 gas, cold slots) and Liquidation #2 (2,117,552 gas, warm
+              (supporting KYT/AML screening). Live Chain 97 gas differed by ~2.5% between
+              Liquidation #1 (2,171,416 gas, cold slots) and Liquidation #2 (2,117,516 gas, warm
               slots). Keepers learn whether a liquidation settled from their own post-tx token
               balance delta, and submitting a large repay cap against an underwater position can
               bound the borrower&apos;s debt or seized collateral.
