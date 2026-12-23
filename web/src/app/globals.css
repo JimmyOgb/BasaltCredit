@@ -1,0 +1,53 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-paper: #FAFAF8;
+  --color-surface: #FFFFFF;
+  --color-ink: #111110;
+  --color-slate-ink: #57534E;
+  --color-hairline: #E7E5E4;
+  --color-emerald-accent: #15803D;
+  --color-crimson-accent: #B91C1C;
+  --color-ochre-accent: #B45309;
+
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+@layer base {
+  html {
+    background-color: #FAFAF8;
+    color: #111110;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    background-color: #FAFAF8;
+    color: #111110;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    overflow-x: clip;
+  }
+}
+
+.tnum {
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes pulse-dot {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.animate-pulse-dot {
+  animation: pulse-dot 2.2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-pulse-dot {
+    animation: none;
+  }
+}
