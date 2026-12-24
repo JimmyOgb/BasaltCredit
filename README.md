@@ -18,7 +18,7 @@
 
 Confidential private credit vault with a realized-interest reserve and anti-liquidation-hunting engine (**v3**, patched after internal/AI-assisted code review) deployed live on **BNB Smart Chain Testnet (`Chain ID: 97`)**, powered by **Zama FHEVM** (`@fhevm/solidity@0.14.9` / `ZamaBscConfig`), dual real **ERC-7984** confidential token custody (`cUSDCMock` + `cWBNBMock`), live **Chainlink BNB/USD** pricing, and a deployment-ready **Goldsky `zama.decrypted_transfers`** back-office pack.
 
-> **Status (v3):** Borrowing, repayment, liquidation, and LP principal withdrawals run live on BSC Testnet. LPs do not currently earn yield—repaid interest stays in a vault reserve that this deployment cannot pay out. Epoch-based pro-rata distribution is planned for a new deployment.
+> **Status (v3):** Borrowing, repayment, liquidation, and LP principal withdrawals run live on BSC Testnet. LPs do not currently earn yield—repaid interest stays in a vault reserve that this deployment cannot pay out. We intentionally disabled LP yield payouts in v3 rather than ship an unfair distribution that a late depositor could drain; repaid interest stays locked in the reserve, and epoch-based pro-rata distribution is next in a new deployment.
 
 | Metric / Link | Verified Value (v3) |
 | :--- | :--- |
