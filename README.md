@@ -14,7 +14,7 @@
 > - **Live App (1-Wallet Sandbox):** [https://basalt-ten.vercel.app](https://basalt-ten.vercel.app) · [`/app` Sandbox](https://basalt-ten.vercel.app/app)
 > - **Wallet-Free Proof Explorer (`/proof`):** [https://basalt-ten.vercel.app/proof](https://basalt-ten.vercel.app/proof)
 > - **Narrated Demo Video (2:26, 1080p60):** [https://youtu.be/OwUO3pV0-z0](https://youtu.be/OwUO3pV0-z0)
->   *(Recorded on v2 prior to the v3 principal-only `withdrawLP` patch and `0x7F46…E321` redeploy; core flows—liquidations, passports, ACL isolation, live KMS decrypt, and Goldsky—are identical.)*
+>   *(Recorded on v2 prior to the v3 principal-only `withdrawLP` patch and `0x7F46…E321` redeploy; core flows liquidations, passports, ACL isolation, live KMS decrypt, and Goldsky—are identical.)*
 > - **X Launch Thread:** [https://x.com/JimmyOgb12/status/2135644240956834191](https://x.com/JimmyOgb12/status/2135644240956834191)
 > - **GitHub Repository:** [https://github.com/JimmyOgb/BasaltCredit](https://github.com/JimmyOgb/BasaltCredit)
 
@@ -26,7 +26,7 @@ Confidential private credit vault with a realized-interest reserve and anti-liqu
 | :--- | :--- |
 | **Live App (1-Wallet Sandbox)** | **[https://basalt-ten.vercel.app](https://basalt-ten.vercel.app)** ([`/` Overview](https://basalt-ten.vercel.app) · [`/app` 1-Wallet Sandbox](https://basalt-ten.vercel.app/app)) |
 | **Wallet-Free Proof Explorer (`/proof`)** | **[https://basalt-ten.vercel.app/proof](https://basalt-ten.vercel.app/proof)** *(zero wallet required — live Chain 97 receipts & 6/6 `ACL Denied` probes)* |
-| **Narrated Demo Video (2:26, 1080p60)** | **[https://youtu.be/OwUO3pV0-z0](https://youtu.be/OwUO3pV0-z0)**<br>*(Recorded on v2 prior to the v3 principal-only `withdrawLP` patch and `0x7F46…E321` redeploy; core flows—liquidations, passports, ACL isolation, live KMS decrypt, and Goldsky—are identical.)* |
+| **Narrated Demo Video (2:26, 1080p60)** | **[https://youtu.be/OwUO3pV0-z0](https://youtu.be/OwUO3pV0-z0)**<br>*(Recorded on v2 prior to the v3 principal-only `withdrawLP` patch and `0x7F46…E321` redeploy; core flows liquidations, passports, ACL isolation, live KMS decrypt, and Goldsky are identical.)* |
 | **X Launch Thread** | **[https://x.com/JimmyOgb12/status/2135644240956834191](https://x.com/JimmyOgb12/status/2135644240956834191)** |
 | **GitHub Repository** | **[https://github.com/JimmyOgb/BasaltCredit](https://github.com/JimmyOgb/BasaltCredit)** |
 | **Target Network & Track** | BNB Smart Chain Testnet (`Chain ID: 97`) · BNB Privacy Hackathon — Zama Track ([Zama Developer Program Mainnet Season 6](https://www.zama.org/post/zama-developer-program-mainnet-season-6-build-confidential-finance-on-bnb-chain)) |
@@ -41,7 +41,7 @@ Confidential private credit vault with a realized-interest reserve and anti-liqu
 
 Public on-chain lending pools broadcast every borrower's collateral size, debt balance, and exact liquidation trigger price in plaintext on BscScan, while institutional LPs leak treasury size on deposit. Predatory MEV desks exploit visible liquidation cliffs by pushing thin liquidity into known liquidation bands before borrowers can rebalance.
 
-**BasaltCredit** enforces BNB Chain's *"Public Settlement, Private Books"* model with **no public liquidation price or position sizes on-chain**—and stops working if any core FHE primitive is stripped out:
+**BasaltCredit** enforces BNB Chain's *"Public Settlement, Private Books"* model with **no public liquidation price or position sizes on-chain** and stops working if any core FHE primitive is stripped out:
 
 1. **Split-Role Oblivious Underwriting:** An immutable Risk Curator encrypts per-borrower `maxCreditLine`, `maxLtvBps`, and `liqThresholdBps` under curator-only ACL. Borrowers draw credit against encrypted collateral while over-limit draws settle `0` silently without reverting.
 2. **Branchless Anti-Liquidation-Hunting (`FHE.select`) + 1-Bit Breach Signaling (`requestBreachCheck`):** Healthy liquidation probes execute inside FHE and silently settle `0` repaid / `0` seized with **zero revert side-channel**, while underwater positions settle atomically in real ERC-7984 tokens with bad-debt keeper repayment capping. Because healthy positions expose no plaintext liquidation cliff, third-party keepers do not need to burn gas blindly probing healthy borrowers: the Risk Curator (or borrower / delegated risk sentinel) can call `requestBreachCheck(borrower)` to emit a 1-bit KMS-verified `isUnderwater = true` signal via `FHE.checkSignatures` strictly after a breach, notifying keepers without ever revealing collateral size, debt, or liquidation price beforehand.
