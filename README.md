@@ -12,34 +12,26 @@
 > - **Live App (1-Wallet Sandbox):** [https://basalt-ten.vercel.app](https://basalt-ten.vercel.app) · [`/app` Sandbox](https://basalt-ten.vercel.app/app)
 > - **Wallet-Free Proof Explorer (`/proof`):** [https://basalt-ten.vercel.app/proof](https://basalt-ten.vercel.app/proof)
 > - **Narrated Demo Video (2:26, 1080p60):** [https://youtu.be/OwUO3pV0-z0](https://youtu.be/OwUO3pV0-z0)
+>   *(Recorded on v2 prior to the v3 principal-only `withdrawLP` patch and `0x7F46…E321` redeploy; core flows—liquidations, passports, ACL isolation, live KMS decrypt, and Goldsky—are identical.)*
 > - **X Launch Thread:** [https://x.com/JimmyOgb12/status/2135644240956834191](https://x.com/JimmyOgb12/status/2135644240956834191)
 > - **GitHub Repository:** [https://github.com/JimmyOgb/BasaltCredit](https://github.com/JimmyOgb/BasaltCredit)
 
-Confidential private credit vault with a realized-interest reserve and anti-liquidation-hunting engine (**v3**, audit-remediated) deployed live on **BNB Smart Chain Testnet (`Chain ID: 97`)**, powered by **Zama FHEVM** (`@fhevm/solidity@0.14.9` / `ZamaBscConfig`), dual real **ERC-7984** confidential token custody (`cUSDCMock` + `cWBNBMock`), live **Chainlink BNB/USD** pricing, and a deployment-ready **Goldsky `zama.decrypted_transfers`** back-office pack.
+Confidential private credit vault with a realized-interest reserve and anti-liquidation-hunting engine (**v3**, patched after internal/AI-assisted code review) deployed live on **BNB Smart Chain Testnet (`Chain ID: 97`)**, powered by **Zama FHEVM** (`@fhevm/solidity@0.14.9` / `ZamaBscConfig`), dual real **ERC-7984** confidential token custody (`cUSDCMock` + `cWBNBMock`), live **Chainlink BNB/USD** pricing, and a deployment-ready **Goldsky `zama.decrypted_transfers`** back-office pack.
+
+> **Status (v3):** Borrowing, repayment, liquidation, and LP principal withdrawals run live on BSC Testnet. LPs do not currently earn yield—repaid interest stays in a vault reserve that this deployment cannot pay out. Epoch-based pro-rata distribution is planned for a new deployment.
 
 | Metric / Link | Verified Value (v3) |
 | :--- | :--- |
 | **Live App (1-Wallet Sandbox)** | **[https://basalt-ten.vercel.app](https://basalt-ten.vercel.app)** ([`/` Overview](https://basalt-ten.vercel.app) · [`/app` 1-Wallet Sandbox](https://basalt-ten.vercel.app/app)) |
 | **Wallet-Free Proof Explorer (`/proof`)** | **[https://basalt-ten.vercel.app/proof](https://basalt-ten.vercel.app/proof)** *(zero wallet required — live Chain 97 receipts & 6/6 `ACL Denied` probes)* |
-| **Narrated Demo Video (2:26, 1080p60)** | **[https://youtu.be/OwUO3pV0-z0](https://youtu.be/OwUO3pV0-z0)** |
+| **Narrated Demo Video (2:26, 1080p60)** | **[https://youtu.be/OwUO3pV0-z0](https://youtu.be/OwUO3pV0-z0)**<br>*(Recorded on v2 prior to the v3 principal-only `withdrawLP` patch and `0x7F46…E321` redeploy; core flows—liquidations, passports, ACL isolation, live KMS decrypt, and Goldsky—are identical.)* |
 | **X Launch Thread** | **[https://x.com/JimmyOgb12/status/2135644240956834191](https://x.com/JimmyOgb12/status/2135644240956834191)** |
 | **GitHub Repository** | **[https://github.com/JimmyOgb/BasaltCredit](https://github.com/JimmyOgb/BasaltCredit)** |
-| **Target Network & Track** | BNB Smart Chain Testnet (`Chain ID: 97`) · BNB Privacy Hackathon — Zama Track (Mainnet Season 6) |
+| **Target Network & Track** | BNB Smart Chain Testnet (`Chain ID: 97`) · BNB Privacy Hackathon — Zama Track ([Zama Developer Program Mainnet Season 6](https://www.zama.org/post/zama-developer-program-mainnet-season-6-build-confidential-finance-on-bnb-chain)) |
 | **Core Vault Contract (v3)** | [`0x7F465d6C46aA880eDDF08FB8F19fC3598674E321`](https://testnet.bscscan.com/address/0x7F465d6C46aA880eDDF08FB8F19fC3598674E321) · [Sourcify v2 `exact_match`](https://repo.sourcify.dev/97/0x7F465d6C46aA880eDDF08FB8F19fC3598674E321) |
 | **Verification Receipts** | Plain `forge test` (`isolate = true`): **`23/23` passing** (`20` unit/adversarial + `3` bounded fuzz × `64` runs) · `fhevm-lint`: **`0` errors** · **`41`** live seeded txs + **`6`** live browser E2E txs · **`6/6`** live KMS `ACL Denied` proofs · [GitHub Actions CI](.github/workflows/ci.yml) |
 
 ![BasaltCredit Editorial Landing & Encrypted Architecture on BNB Smart Chain Testnet](evidence/phase4/desktop-home.png)
-
----
-
-## v2 → v3 Audit Changelog
-
-Thanks to an external security review that caught a late-depositor reserve-drain attack in v2 `CreditVault.withdrawLP`, we shipped a minimal, surgical **v3** remediation on BSC Testnet:
-
-- **Finding Closed (Late-Depositor `withdrawLP` Interest-Reserve Drain):** In v2, `withdrawLP` allowed a caller requesting above their principal to pull directly from `_realizedInterestPool` up to `min(remainingReq, realizedPool, principalWanted)`—meaning a late depositor could deposit right after a borrower repaid interest and immediately withdraw the reserve earned by earlier LPs.
-- **v3 Fix (Principal-Only Withdrawals via Branchless `FHE.select`):** `withdrawLP` now caps every LP withdrawal strictly to the caller's own encrypted principal balance and available pool principal cash (`min(requested, _lpBalances[msg.sender], _poolPrincipalCash)`) using branchless `FHE.select`, settling excess requests at most to principal with zero revert and zero reserve drain. Repaid borrower interest remains accumulated transparently inside `_realizedInterestPool` (with no admin/curator sweep backdoor), while fair pro-rata encrypted yield distribution is scoped as a separate epoch-based module on the roadmap.
-- **Zero Impact on `liquidate()` HCU Budget:** Zero lines were touched in `liquidate()` or any liquidation helper. Re-measured isolated `lastHCU()` confirms `liquidate()` sequential depth remains unchanged at **`4,382,000 / 5,000,000` (`87.6%`)** (`10.53M / 20M` tx HCU), while `withdrawLP` dropped from `3.25M` to **`1.70M` tx HCU** (`996K` depth).
-- **Regression Coverage:** Added `test_lateDepositorCannotDrainRealizedInterestReserve` in [`CreditVault.t.sol`](contracts/test/CreditVault.t.sol) reproducing the exact 1-year `LP1` loan + late `LP2` deposit/withdraw attack (`23/23` Foundry tests passing, `0` `fhevm-lint` errors). Redeployed and Sourcify-verified `CreditVault` v3 at [`0x7F465d6C46aA880eDDF08FB8F19fC3598674E321`](https://testnet.bscscan.com/address/0x7F465d6C46aA880eDDF08FB8F19fC3598674E321) (`exact_match`, Match ID `63155392`).
 
 ---
 
@@ -271,7 +263,7 @@ BasaltCredit eliminates public on-chain liquidation cliffs (**no public liquidat
 ## 9. Commercial Path & BNB Mainnet Roadmap
 
 ### Willingness-to-Pay Revenue Model
-- **Curator Performance Fee (10%–15% of Realized Reserve Yield):** Institutional credit curators monetize confidential underwriting out of actual repaid borrower interest while LPs retain 85%–90% via the planned epoch-based pro-rata distribution module.
+- **Curator Performance Fee (10%–15% of Realized Reserve Yield) — Planned (post-v3):** Depends on the roadmap epoch-based pro-rata yield distribution module; once deployed, institutional credit curators monetize confidential underwriting out of actual repaid borrower interest while LPs retain 85%–90%.
 - **Borrower Origination / Draw Fee (25–50 bps):** Paid by trading firms and DAO treasuries whose liquidation-hunting avoidance savings far exceed origination costs.
 - **Compliance & Back-Office Indexing Tier:** Enterprise SaaS tier bundling Goldsky `zama.decrypted_transfers` PostgreSQL/SIEM reconciliation and automated point-in-time solvency passports.
 
@@ -304,6 +296,23 @@ forge test -vv    # isolate = true baked into foundry.toml -> 23 passed (20 unit
 
 ### Static FHE Security Lint (`0` Errors, `0` Warnings)
 Static FHE anti-pattern analysis was executed locally against all 5 contracts in `contracts/src/` using the external `fhevm-lint` (`v1.0.0`) analyzer, reporting `0 error(s), 0 warning(s), 0 note(s)`. The full scan output is committed at [`evidence/phase1a/fhevm-lint.log`](evidence/phase1a/fhevm-lint.log).
+
+---
+
+## 11. v2 → v3 Security Review Changelog
+
+An AI-assisted code review found a late-depositor drain in `withdrawLP` (v2 `CreditVault.withdrawLP`), prompting a minimal, surgical **v3** remediation on BSC Testnet. Both this v3 patch and our earlier v2 hardening pass came from internal and AI-assisted security reviews, not a formal third-party audit:
+
+- **Finding Closed (Late-Depositor `withdrawLP` Interest-Reserve Drain):** In v2, `withdrawLP` allowed a caller requesting above their principal to pull directly from `_realizedInterestPool` up to `min(remainingReq, realizedPool, principalWanted)`—meaning a late depositor could deposit right after a borrower repaid interest and immediately withdraw the reserve earned by earlier LPs.
+- **v3 Fix (Principal-Only Withdrawals via Branchless `FHE.select`):** `withdrawLP` now caps every LP withdrawal strictly to the caller's own encrypted principal balance and available pool principal cash (`min(requested, _lpBalances[msg.sender], _poolPrincipalCash)`) using branchless `FHE.select`, settling excess requests at most to principal with zero revert and zero reserve drain. Repaid borrower interest remains accumulated transparently inside `_realizedInterestPool` (with no admin/curator sweep backdoor), while fair pro-rata encrypted yield distribution is scoped as a separate epoch-based module on the roadmap.
+- **Zero Impact on `liquidate()` HCU Budget:** Zero lines were touched in `liquidate()` or any liquidation helper. Re-measured isolated `lastHCU()` confirms `liquidate()` sequential depth remains unchanged at **`4,382,000 / 5,000,000` (`87.6%`)** (`10.53M / 20M` tx HCU), while `withdrawLP` dropped from `3.25M` to **`1.70M` tx HCU** (`996K` depth).
+- **Regression Coverage:** Added `test_lateDepositorCannotDrainRealizedInterestReserve` in [`CreditVault.t.sol`](contracts/test/CreditVault.t.sol) reproducing the exact 1-year `LP1` loan + late `LP2` deposit/withdraw attack (`23/23` Foundry tests passing, `0` `fhevm-lint` errors). Redeployed and Sourcify-verified `CreditVault` v3 at [`0x7F465d6C46aA880eDDF08FB8F19fC3598674E321`](https://testnet.bscscan.com/address/0x7F465d6C46aA880eDDF08FB8F19fC3598674E321) (`exact_match`, Match ID `63155392`).
+
+---
+
+## 12. Team & Hackathon Work
+
+BasaltCredit was built solo by [`JimmyOgb`](https://github.com/JimmyOgb) from scratch during the **BNB Privacy Hackathon (December 2026)** for the **Zama Track** ([Zama Developer Program Mainnet Season 6](https://www.zama.org/post/zama-developer-program-mainnet-season-6-build-confidential-finance-on-bnb-chain)). All smart contracts (`v1 → v2 → v3`), Foundry unit/adversarial/fuzz test suites, live Chain 97 deployment/seeding scripts, and the Next.js frontend were designed, implemented, and verified within the hackathon window.
 
 ### License
 Released under the [MIT License](LICENSE).
