@@ -7,6 +7,8 @@
 ![Sourcify](https://img.shields.io/badge/Sourcify%20v2-4%2F4%20exact__match-15803D?style=flat)
 ![Foundry](https://img.shields.io/badge/Foundry%20%26%20Fuzz-23%2F23%20Passing-111110?style=flat)
 
+> **BasaltCredit is a private lending vault on BNB Chain.** On normal crypto lending apps, anyone can see how much you borrowed, how much collateral you put up, and the exact price that will force your loan to be sold—making borrowers easy targets for predatory traders. BasaltCredit keeps all of those numbers hidden, checks whether a loan is safe in secret, and lets users prove they are financially healthy with a simple yes-or-no check without showing their actual balances.
+
 > [!TIP]
 > ### Judge Quick Links (3-Second Evaluation)
 > - **Live App (1-Wallet Sandbox):** [https://basalt-ten.vercel.app](https://basalt-ten.vercel.app) · [`/app` Sandbox](https://basalt-ten.vercel.app/app)
