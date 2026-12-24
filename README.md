@@ -14,7 +14,7 @@
 > - **Live App (1-Wallet Sandbox):** [https://basalt-ten.vercel.app](https://basalt-ten.vercel.app) · [`/app` Sandbox](https://basalt-ten.vercel.app/app)
 > - **Wallet-Free Proof Explorer (`/proof`):** [https://basalt-ten.vercel.app/proof](https://basalt-ten.vercel.app/proof)
 > - **Narrated Demo Video (2:26, 1080p60):** [https://youtu.be/OwUO3pV0-z0](https://youtu.be/OwUO3pV0-z0)
->   *(Recorded on v2 prior to the v3 principal-only `withdrawLP` patch and `0x7F46…E321` redeploy; core flows liquidations, passports, ACL isolation, live KMS decrypt, and Goldsky—are identical.)*
+>   *(Recorded on v2 prior to the v3 principal-only `withdrawLP` patch and `0x7F46…E321` redeploy; core flows liquidations, passports, ACL isolation, live KMS decrypt, and Goldsky are identical.)*
 > - **X Launch Thread:** [https://x.com/JimmyOgb12/status/2135644240956834191](https://x.com/JimmyOgb12/status/2135644240956834191)
 > - **GitHub Repository:** [https://github.com/JimmyOgb/BasaltCredit](https://github.com/JimmyOgb/BasaltCredit)
 
