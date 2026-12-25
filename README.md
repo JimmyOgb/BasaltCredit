@@ -7,26 +7,26 @@
 ![Sourcify](https://img.shields.io/badge/Sourcify%20v2-4%2F4%20exact__match-15803D?style=flat)
 ![Foundry](https://img.shields.io/badge/Foundry%20%26%20Fuzz-23%2F23%20Passing-111110?style=flat)
 
-> **BasaltCredit is a private lending vault on BNB Chain.** On normal crypto lending apps, anyone can see how much you borrowed, how much collateral you put up, and the exact price that will force your loan to be sold making borrowers easy targets for predatory traders. BasaltCredit keeps all of those numbers hidden, checks whether a loan is safe in secret, and lets users prove they are financially healthy with a simple yes-or-no check without showing their actual balances.
+> **BasaltCredit is a private lending vault on BNB Chain.** On normal crypto lending apps, anyone can see how much you borrowed, how much collateral you put up, and the exact price that will force your loan to be sold, making borrowers easy targets for predatory traders. BasaltCredit keeps all of those numbers hidden, checks whether a loan is safe in secret, and lets users prove they are financially healthy with a simple yes-or-no check without showing their actual balances.
 
 > [!TIP]
 > ### Judge Quick Links (3-Second Evaluation)
 > - **Live App (1-Wallet Sandbox):** [https://basalt-ten.vercel.app](https://basalt-ten.vercel.app) · [`/app` Sandbox](https://basalt-ten.vercel.app/app)
 > - **Wallet-Free Proof Explorer (`/proof`):** [https://basalt-ten.vercel.app/proof](https://basalt-ten.vercel.app/proof)
 > - **Narrated Demo Video (2:26, 1080p60):** [https://youtu.be/OwUO3pV0-z0](https://youtu.be/OwUO3pV0-z0)
->   *(Recorded on v2 prior to the v3 principal-only `withdrawLP` patch and `0x7F46…E321` redeploy; core flows liquidations, passports, ACL isolation, live KMS decrypt, and Goldsky are identical.)*
+>   *(Recorded on v2 prior to the v3 principal-only `withdrawLP` patch and `0x7F46…E321` redeploy; core flows (liquidations, passports, ACL isolation, live KMS decrypt, and Goldsky) are identical.)*
 > - **X Launch Thread:** [https://x.com/JimmyOgb12/status/2135644240956834191](https://x.com/JimmyOgb12/status/2135644240956834191)
 > - **GitHub Repository:** [https://github.com/JimmyOgb/BasaltCredit](https://github.com/JimmyOgb/BasaltCredit)
 
 Confidential private credit vault with a realized-interest reserve and anti-liquidation-hunting engine (**v3**, patched after internal/AI-assisted code review) deployed live on **BNB Smart Chain Testnet (`Chain ID: 97`)**, powered by **Zama FHEVM** (`@fhevm/solidity@0.14.9` / `ZamaBscConfig`), dual real **ERC-7984** confidential token custody (`cUSDCMock` + `cWBNBMock`), live **Chainlink BNB/USD** pricing, and a deployment-ready **Goldsky `zama.decrypted_transfers`** back-office pack.
 
-> **Status (v3):** Borrowing, repayment, liquidation, and LP principal withdrawals run live on BSC Testnet. LPs do not currently earn yield repaid interest stays in a vault reserve that this deployment cannot pay out. We intentionally disabled LP yield payouts in v3 rather than ship an unfair distribution that a late depositor could drain; repaid interest stays locked in the reserve, and epoch-based pro-rata distribution is next in a new deployment.
+> **Status (v3):** Borrowing, repayment, liquidation, and LP principal withdrawals run live on BSC Testnet. LPs do not currently earn yield; repaid interest stays in a vault reserve that this deployment cannot pay out. We intentionally disabled LP yield payouts in v3 rather than ship an unfair distribution that a late depositor could drain; repaid interest stays locked in the reserve, and epoch-based pro-rata distribution is next in a new deployment.
 
 | Metric / Link | Verified Value (v3) |
 | :--- | :--- |
 | **Live App (1-Wallet Sandbox)** | **[https://basalt-ten.vercel.app](https://basalt-ten.vercel.app)** ([`/` Overview](https://basalt-ten.vercel.app) · [`/app` 1-Wallet Sandbox](https://basalt-ten.vercel.app/app)) |
 | **Wallet-Free Proof Explorer (`/proof`)** | **[https://basalt-ten.vercel.app/proof](https://basalt-ten.vercel.app/proof)** *(zero wallet required — live Chain 97 receipts & 6/6 `ACL Denied` probes)* |
-| **Narrated Demo Video (2:26, 1080p60)** | **[https://youtu.be/OwUO3pV0-z0](https://youtu.be/OwUO3pV0-z0)**<br>*(Recorded on v2 prior to the v3 principal-only `withdrawLP` patch and `0x7F46…E321` redeploy; core flows liquidations, passports, ACL isolation, live KMS decrypt, and Goldsky are identical.)* |
+| **Narrated Demo Video (2:26, 1080p60)** | **[https://youtu.be/OwUO3pV0-z0](https://youtu.be/OwUO3pV0-z0)**<br>*(Recorded on v2 prior to the v3 principal-only `withdrawLP` patch and `0x7F46…E321` redeploy; core flows (liquidations, passports, ACL isolation, live KMS decrypt, and Goldsky) are identical.)* |
 | **X Launch Thread** | **[https://x.com/JimmyOgb12/status/2135644240956834191](https://x.com/JimmyOgb12/status/2135644240956834191)** |
 | **GitHub Repository** | **[https://github.com/JimmyOgb/BasaltCredit](https://github.com/JimmyOgb/BasaltCredit)** |
 | **Target Network & Track** | BNB Smart Chain Testnet (`Chain ID: 97`) · BNB Privacy Hackathon — Zama Track ([Zama Developer Program Mainnet Season 6](https://www.zama.org/post/zama-developer-program-mainnet-season-6-build-confidential-finance-on-bnb-chain)) |
@@ -273,6 +273,8 @@ BasaltCredit eliminates public on-chain liquidation cliffs (**no public liquidat
 1. Swap synthetic `cWBNBMock` for canonical BNB Chain ERC-7984 wrapped collateral (`cWBNB`, `cBTCB`, `cslisBNB`) via Zama's production Wrappers Registry.
 2. Remove testnet `setPriceShock` toggle from production `PriceOracleRouter` (immutable Chainlink + Pyth dual-oracle medianizer).
 3. Deploy with a Safe multisig + timelock as immutable `curator` using ERC-1271 KMS permit support (`@fhevm/solidity` v0.14+), and ship the epoch-based multi-LP pro-rata encrypted yield distribution module over `_realizedInterestPool`.
+4. Clamp `newInterest` alongside `pos.debt` at `MAX_DEBT` (`$1M`) inside `_accrueBorrowerDebt` so principal/debt accounting stays strictly invariant near the cap (unreachable under the current `$50k` testnet sandbox ceilings).
+5. Replace retroactive `setBorrowApr` accrual (and `0%` APR `lastAccrued` skip) with a global cumulative borrow-rate index.
 
 ---
 

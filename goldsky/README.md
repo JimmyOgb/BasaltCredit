@@ -17,7 +17,7 @@ This directory contains the production-ready Goldsky Turbo Pipeline configuratio
      ```
      Delegations are time-boxed and revocable anytime via `IACL.revokeDelegationForUserDecryption(delegateAddress, tokenContract)` (or `CreditVault.revokeBackofficeTokenView` for the vault).
 4. **Off-Chain Back-Office Ledger Reconciliation:**
-   - Goldsky's `zama.decrypted_transfers` dataset streams **decrypted ERC-7984 token transfer records** (`transaction_hash`, `token_address`, `from_address`, `to_address`, `clear_amount_micro`, `decryption_status`).
+   - Goldsky's `zama.decrypted_transfers` dataset streams **decrypted ERC-7984 token transfer records** (`transaction_hash`, `token_address`, `from_address`, `to_address`, `amount_handle`, `zama_amount`, `zama_delegator`, `zama_error`).
    - Your back-office ETL joins these decrypted transfer rows on `transaction_hash` against public `CreditVault` lifecycle events (`LiquidityDeposited`, `LiquidityWithdrawn`, `CollateralSupplied`, `BorrowExecuted`, `DebtRepaid`, `LiquidationAttempted`) to classify each movement (LP inflow/outflow, borrow draw, repayment, or liquidation settlement) into a full audit-ready sub-ledger.
 5. **Deploy Pipeline:**
    ```bash

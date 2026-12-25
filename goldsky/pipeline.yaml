@@ -40,13 +40,13 @@ transforms:
         block_number,
         block_timestamp,
         transaction_hash,
-        contract_address AS token_address,
+        token_address,
         from_address,
         to_address,
         amount_handle,
-        zama_decrypted_amount AS clear_amount_micro,
-        zama_decryption_status AS decryption_status,
-        zama_decryption_error AS decryption_error
+        zama_amount AS clear_amount_micro,
+        zama_delegator,
+        zama_error AS decryption_error
       FROM confidential_transfers
 
 sinks:

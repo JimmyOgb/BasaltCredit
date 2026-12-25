@@ -1,6 +1,6 @@
 # BasaltCredit v3 — Live BSC Testnet Deployment & KMS Verification Summary
 
-- **Release:** BasaltCredit **v3** (external audit remediation closing the late-depositor `withdrawLP` reserve-drain vector; `23/23` Foundry unit/adversarial/fuzz tests passing, `fhevm-lint` `0` errors)
+- **Release:** BasaltCredit **v3** (AI-assisted / internal security review remediation closing the late-depositor `withdrawLP` reserve-drain vector; `23/23` Foundry unit/adversarial/fuzz tests passing, `fhevm-lint` `0` errors)
 - **Network:** BNB Smart Chain Testnet (`Chain ID: 97`)
 - **RPC:** `https://data-seed-prebsc-1-s1.bnbchain.org:8545`
 - **Zama Testnet Relayer:** `https://relayer.testnet.zama.org` (`@zama-fhe/sdk@3.10.0` `bscTestnet` preset)
